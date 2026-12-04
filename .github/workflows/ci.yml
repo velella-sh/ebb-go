@@ -37,3 +37,7 @@ jobs:
           "$RUNNER_TEMP/govulncheck" ./...
       - name: Run the conformance suite from the pinned Ebb commit
         run: scripts/conformance.sh "$RUNNER_TEMP/conformance"
+      - name: Run the conformance suite from the signed Ebb v0.2.1 release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/conformance-asset.sh "$RUNNER_TEMP/conformance-asset"
