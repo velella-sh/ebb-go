@@ -30,7 +30,7 @@ go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
 govulncheck ./...
 ```
 
-The conformance adapter reads newline-delimited vectors from stdin and writes one JSON result per line to stdout. `scripts/conformance.sh` builds the suite from a fixed commit of [velella-sh/ebb](https://github.com/velella-sh/ebb), verifies it with `sha256sum --check` and runs it against the adapter. It needs Git, Node.js, Python 3 and `jq`.
+The conformance adapter reads newline-delimited vectors from stdin and writes one JSON result per line to stdout. `scripts/conformance.sh` downloads the signed `ebb-conformance-0.2.1.tar.gz` release asset of [velella-sh/ebb](https://github.com/velella-sh/ebb), verifies it with `sha256sum --check` and `gh attestation verify`, and runs it against the adapter with the published `@velella/ebb@0.2.1` CLI. It needs the authenticated GitHub CLI (`gh`), Node.js and `jq`.
 
 ```bash
 scripts/conformance.sh
@@ -40,7 +40,7 @@ The adapter handles historical projections and reviewed aliases supplied in the 
 
 ## Conformance baseline
 
-The suite is built from `velella-sh/ebb` commit `96ee2af85063b430471775f819eba48d2bb99a48`, recorded in `CONFORMANCE_SHA`. The signed release archive does not exist until Ebb v0.2.1 is tagged.
+The suite is the `ebb-conformance-0.2.1.tar.gz` asset of the `velella-sh/ebb` v0.2.1 release, attested for `refs/tags/v0.2.1`. The version is set in `scripts/conformance.sh` (`EBB_ASSET_VERSION`). Release notes name this asset version.
 
 ## Releases
 
