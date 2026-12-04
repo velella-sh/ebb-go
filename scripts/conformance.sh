@@ -1,28 +1,25 @@
 #!/usr/bin/env bash
-# Run the Ebb consumer conformance suite against this module.
+# Run the Ebb consumer conformance suite from the signed release asset.
 #
-# The suite is built from the commit recorded in CONFORMANCE_SHA with
-# tools/conformance-asset.py, verified with sha256sum --check, extracted, and run
-# with the Ebb CLI from the same commit. Usage: scripts/conformance.sh [workdir]
+# Downloads ebb-conformance-<version>.tar.gz from the velella-sh/ebb GitHub Release,
+# verifies it with sha256sum --check and gh attestation verify, extracts it, and runs
+# it against this module with the published @velella/ebb CLI of the same version.
+# Needs gh (authenticated for attestation verification), jq, node/npx, go.
+# Usage: scripts/conformance.sh [workdir]
 set -euo pipefail
 
+version="${EBB_ASSET_VERSION:-0.2.1}"
 here="$(cd "$(dirname "$0")/.." && pwd)"
-sha="$(tr -d '[:space:]' < "$here/CONFORMANCE_SHA")"
 work="${1:-$(mktemp -d)}"
-mkdir -p "$work"
+mkdir -p "$work/asset"
 
-if [ ! -d "$work/ebb/.git" ]; then
-  git init -q "$work/ebb"
-  git -C "$work/ebb" remote add origin "${EBB_REPO:-https://github.com/velella-sh/ebb.git}"
-fi
-git -C "$work/ebb" fetch -q --depth 1 origin "$sha"
-git -C "$work/ebb" checkout -q --detach FETCH_HEAD
-test "$(git -C "$work/ebb" rev-parse HEAD)" = "$sha"
-
-(cd "$work/ebb" && npm ci --silent && npm run build --silent)
-
-python3 "$work/ebb/tools/conformance-asset.py" "$work/asset"
-(cd "$work/asset" && sha256sum --check ./*.sha256 && rm -rf suite && mkdir suite && tar -xzf ./*.tar.gz -C suite)
+name="ebb-conformance-$version.tar.gz"
+gh release download "v$version" --repo velella-sh/ebb --dir "$work/asset" --clobber \
+  --pattern "$name" --pattern "$name.sha256" --pattern "$name.sigstore.json"
+(cd "$work/asset" && sha256sum --check "$name.sha256")
+gh attestation verify "$work/asset/$name" --repo velella-sh/ebb --source-ref "refs/tags/v$version"
+rm -rf "$work/asset/suite" && mkdir "$work/asset/suite"
+tar -xzf "$work/asset/$name" -C "$work/asset/suite"
 
 adapter="$work/ebb-go-conformance"
 (cd "$here" && go build -o "$adapter" ./cmd/ebb-conformance)
@@ -31,10 +28,10 @@ schemes="$(jq -er '.schemes | join(",")' <<<"$capabilities")"
 profiles="$(jq -er '.profiles | join(",")' <<<"$capabilities")"
 
 status=0
-for name in matching events predictions aliases; do
-  node "$work/ebb/dist/src/bin.js" conformance consumer \
+for vector in matching events predictions aliases; do
+  npx --yes "@velella/ebb@$version" conformance consumer \
     --schemes "$schemes" --profiles "$profiles" \
-    --vectors "$work/asset/suite/conformance/vectors/$name.json" \
-    --report "$work/report-$name.json" -- "$adapter" || status=1
+    --vectors "$work/asset/suite/conformance/vectors/$vector.json" \
+    --report "$work/asset-report-$vector.json" -- "$adapter" || status=1
 done
 exit "$status"
