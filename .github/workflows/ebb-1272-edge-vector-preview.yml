@@ -1,0 +1,65 @@
+name: Ebb 0.2.2 conformance preview (#1272)
+
+on:
+  push:
+    branches: [codex/ebb-1272-edge-vector-preview]
+
+permissions:
+  contents: read
+
+jobs:
+  reader-conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: velella-sh/ebb
+          ref: 107f33e0bdce00f26e1101219a49d4d9a88ac3d2
+          path: suite-source
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.x"
+      - name: Build and verify the Ebb vector archive
+        working-directory: suite-source
+        run: |
+          test "$(git rev-parse HEAD)" = '107f33e0bdce00f26e1101219a49d4d9a88ac3d2'
+          npm ci --no-audit --no-fund
+          npm run build --silent
+          python3 tools/conformance-asset.py "$RUNNER_TEMP/suite"
+          cd "$RUNNER_TEMP/suite"
+          sha256sum --check ./*.sha256
+          tar -xzf ./*.tar.gz
+      - name: Run the archived vectors against this reader
+        run: |
+          mkdir "$RUNNER_TEMP/reader-reports"
+          go build -o "$RUNNER_TEMP/ebb-go-conformance" ./cmd/ebb-conformance
+          adapter=("$RUNNER_TEMP/ebb-go-conformance")
+          capabilities="$("${adapter[@]}" -capabilities)"
+          schemes="$(jq -er '.schemes | join(",")' <<<"$capabilities")"
+          profiles="$(jq -er '.profiles | join(",")' <<<"$capabilities")"
+          status=0
+          for file in matching events predictions aliases vers-edges dates replacements; do
+            node suite-source/dist/src/cli.js conformance consumer \
+              --schemes "$schemes" --profiles "$profiles" \
+              --vectors "$RUNNER_TEMP/suite/conformance/vectors/$file.json" \
+              --report "$RUNNER_TEMP/reader-reports/$file.json" -- "${adapter[@]}" || status=1
+          done
+          cp "$RUNNER_TEMP"/suite/*.sha256 "$RUNNER_TEMP/reader-reports/"
+          jq -s 'reduce .[] as $report ({pass:0,fail:0,skipped:0};
+            .pass += $report.pass | .fail += $report.fail | .skipped += $report.skipped)' \
+            "$RUNNER_TEMP"/reader-reports/*.json | tee "$RUNNER_TEMP/reader-reports/summary.json"
+          exit "$status"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: reader-conformance
+          path: ${{ runner.temp }}/reader-reports
+          if-no-files-found: error
