@@ -26,7 +26,7 @@ func openRegistry(t *testing.T, path string) *Registry {
 }
 
 func TestCheckUsesMatchedReleaseLineDeadline(t *testing.T) {
-	registry := openRegistry(t, "../../registry/container.json")
+	registry := openRegistry(t, "testdata/registry/container.json")
 	checker, err := NewChecker(WithRegistry(registry))
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +40,7 @@ func TestCheckUsesMatchedReleaseLineDeadline(t *testing.T) {
 }
 
 func TestCheckCoverageAndEvidence(t *testing.T) {
-	registry := openRegistry(t, "../../registry/go.json")
+	registry := openRegistry(t, "testdata/registry/go.json")
 	for _, tc := range []struct {
 		purl, version, identity string
 		want                    Status
@@ -75,7 +75,7 @@ func TestCheckCoverageAndEvidence(t *testing.T) {
 }
 
 func TestCheckSkipsSymbolOnlyRulesAndRejectsUnsupportedComparisons(t *testing.T) {
-	rules := openRegistry(t, "../../registry/python.json")
+	rules := openRegistry(t, "testdata/registry/python.json")
 	var symbol json.RawMessage
 	for _, rule := range rules.Rules {
 		if bytes.Contains(rule, []byte("python.symbol.datetime.utcnow")) {
@@ -92,7 +92,7 @@ func TestCheckSkipsSymbolOnlyRulesAndRejectsUnsupportedComparisons(t *testing.T)
 		t.Fatalf("symbol-only rule leaked into package coverage: %+v, %v", res, err)
 	}
 
-	goRegistry := openRegistry(t, "../../registry/go.json")
+	goRegistry := openRegistry(t, "testdata/registry/go.json")
 	goRegistry.Rules[0] = bytes.Replace(goRegistry.Rules[0], []byte("vers:golang/"), []byte("vers:maven/"), 1)
 	if _, err := Check("pkg:generic/golang", "1.25.4", WithRegistry(goRegistry)); !errors.Is(err, ErrUnsupportedScheme) {
 		t.Fatalf("unsupported scheme must remain distinguishable from NotAffected: %v", err)
@@ -104,7 +104,7 @@ func TestCheckSkipsSymbolOnlyRulesAndRejectsUnsupportedComparisons(t *testing.T)
 }
 
 func TestCheckKeepsPlanningEstimatesSeparate(t *testing.T) {
-	python := openRegistry(t, "../../registry/python.json")
+	python := openRegistry(t, "testdata/registry/python.json")
 	p := Prediction{
 		PURL: "pkg:npm/ebb-test-product", Line: "2.x", LineVERS: "vers:npm/>=2.0.0|<3.0.0",
 		PredictedEnd: PredictedEnd{Date: "2027-06-10", Low: "2027-06-01", High: "2027-06-30", Precision: "month"},
@@ -153,7 +153,7 @@ func TestCheckFromVerifiedBundle(t *testing.T) {
 }
 
 func TestCheckPreservesStoredEventAndOrdersMatches(t *testing.T) {
-	data := openRegistry(t, "../../registry/nodejs.json")
+	data := openRegistry(t, "testdata/registry/nodejs.json")
 	checker, err := NewChecker(WithRegistry(data))
 	if err != nil {
 		t.Fatal(err)

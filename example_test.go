@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"os"
 
-	ebb "github.com/velella-sh/ebb/readers/go"
+	ebb "github.com/velella-sh/ebb-go"
 )
 
 func ExampleCheck() {
-	f, err := os.Open("../../registry/go.json")
+	f, err := os.Open("testdata/registry/go.json")
 	if err != nil {
 		fmt.Println(err)
 		return

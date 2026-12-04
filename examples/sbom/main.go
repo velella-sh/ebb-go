@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	ebb "github.com/velella-sh/ebb/readers/go"
+	ebb "github.com/velella-sh/ebb-go"
 )
 
 type component struct {

@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	registryFixture = "../../examples/registry.v2.example.json"
+	registryFixture = "testdata/examples/registry.v2.example.json"
 	fixtureFileSHA  = "ef69878fa6d757fd53be9a988ec8c5fffca37c0c5f55f6d35196b0a0d2eea63c"
 	fixtureSetSHA   = "46e6b723b163b36dd9cc0085eba6693151db05a2763d99fa67598a977df89fd0"
 )

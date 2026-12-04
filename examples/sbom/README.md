@@ -1,12 +1,12 @@
 # Check CycloneDX components with Ebb
 
-From `readers/go` in a repository checkout, run the example with the two checked-in registries used by the CycloneDX fixture.
+From a checkout of this repository, run the example with the two checked-in registries used by the CycloneDX fixture.
 
 ```bash
 go run ./examples/sbom \
-  -registry ../../registry/npm.json \
-  -registry ../../registry/python.json \
-  ../../examples/cyclonedx/bom.json
+  -registry testdata/registry/npm.json \
+  -registry testdata/registry/python.json \
+  testdata/examples/cyclonedx/bom.json
 ```
 
 The fixture produces these findings.
@@ -23,7 +23,7 @@ pkg:pypi/django@2.2.0 end-of-life 2022-04-11
   https://docs.djangoproject.com/en/5.2/releases/5.2/ (accessed 2026-11-28)
 ```
 
-Using the same registry inputs, `../../examples/pre-commit/sbom-pass.json` produces no findings. `../../examples/pre-commit/sbom-fail.json` produces the following.
+Using the same registry inputs, `testdata/examples/pre-commit/sbom-pass.json` produces no findings. `testdata/examples/pre-commit/sbom-fail.json` produces the following.
 
 ```text
 pkg:npm/node-sass@9.0.0 end-of-life 2024-07-24

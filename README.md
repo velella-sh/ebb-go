@@ -1,6 +1,6 @@
 # Ebb Go reader module
 
-The module path is `github.com/velella-sh/ebb/readers/go` and the package name is `ebb`. The sole dependency is the pinned upstream Package URL parser, `packageurl-go`.
+The module path is `github.com/velella-sh/ebb-go` and the package name is `ebb`. The sole dependency is the pinned upstream Package URL parser, `packageurl-go`.
 
 - `PURLIdentity` parses a PURL and keeps its canonical type, namespace and name. Conformance tests use the repository's upstream vectors for generic, npm, Go, PyPI and GitHub PURLs.
 - `VersContains` compares `semver`, `npm`, `golang` and `pep440` (`pypi` in the upstream vectors). Check the error before interpreting the Boolean result. `ErrUnsupportedScheme` identifies a scheme this reader cannot evaluate.
@@ -20,7 +20,7 @@ Use the signed-release instructions to verify the downloaded bundle and release 
 
 ## Develop
 
-The minimum is Go 1.26. The [Go release policy](https://go.dev/doc/devel/release#policy) supports Go 1.26 and 1.27 as of 28 November 2026. Run the checks from this directory with the repository's fixtures present.
+The minimum is Go 1.26. The [Go release policy](https://go.dev/doc/devel/release#policy) supports Go 1.26 and 1.27 as of 28 November 2026. Run the checks from the repository root. Test fixtures live in `testdata/`.
 
 ```bash
 go build ./...
@@ -30,20 +30,18 @@ go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
 govulncheck ./...
 ```
 
-The conformance adapter reads newline-delimited vectors from stdin and writes one JSON result per line to stdout. Run the shared suite from the repository root with Node.js and `jq` installed.
+The conformance adapter reads newline-delimited vectors from stdin and writes one JSON result per line to stdout. `scripts/conformance.sh` builds the suite from a fixed commit of [velella-sh/ebb](https://github.com/velella-sh/ebb), verifies it with `sha256sum --check` and runs it against the adapter. It needs Git, Node.js, Python 3 and `jq`.
 
 ```bash
-npm ci
-npm run build --silent
-adapter="$(mktemp -d)/ebb-go-conformance"
-go -C readers/go build -o "$adapter" ./cmd/ebb-conformance
-capabilities=$("$adapter" -capabilities)
-node dist/src/bin.js conformance consumer \
-  --schemes "$(jq -er '.schemes | join(",")' <<<"$capabilities")" \
-  --profiles "$(jq -er '.profiles | join(",")' <<<"$capabilities")" \
-  -- "$adapter"
+scripts/conformance.sh
 ```
 
 The adapter handles historical projections and reviewed aliases supplied in the vectors. The Go library evaluates the supplied snapshot.
 
-Go module releases use repository tags of the form `readers/go/vX.Y.Z`, with the module directory before the version. See the [Go modules reference](https://go.dev/ref/mod#vcs-version).
+## Conformance baseline
+
+The suite is built from `velella-sh/ebb` commit `96ee2af85063b430471775f819eba48d2bb99a48`, recorded in `CONFORMANCE_SHA`. The signed release archive does not exist until Ebb v0.2.1 is tagged.
+
+## Releases
+
+Releases use ordinary tags of the form `vX.Y.Z` at the repository root. This module replaces `github.com/velella-sh/ebb/readers/go`, which is deprecated.

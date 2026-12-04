@@ -10,7 +10,7 @@ import (
 )
 
 func TestUpstreamVERSContainmentVectors(t *testing.T) {
-	files, err := filepath.Glob("../../tests/vers/fixtures/*.json")
+	files, err := filepath.Glob("testdata/vers/*.json")
 	if err != nil {
 		t.Fatal(err)
 	}

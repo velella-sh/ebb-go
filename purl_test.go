@@ -41,7 +41,7 @@ type purlVector struct {
 }
 
 func TestUpstreamPURLIdentityVectors(t *testing.T) {
-	dir := filepath.Join("..", "..", "tests", "purl", "fixtures")
+	dir := filepath.Join("testdata", "purl")
 	files := []string{"spec/specification-test.json", "types/generic-test.json", "types/npm-test.json", "types/golang-test.json", "types/pypi-test.json", "types/github-test.json"}
 	for _, file := range files {
 		t.Run(file, func(t *testing.T) {

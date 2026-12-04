@@ -11,7 +11,7 @@ import (
 	"os"
 	"time"
 
-	ebb "github.com/velella-sh/ebb/readers/go"
+	ebb "github.com/velella-sh/ebb-go"
 )
 
 var capabilities = struct {

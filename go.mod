@@ -1,4 +1,4 @@
-module github.com/velella-sh/ebb/readers/go
+module github.com/velella-sh/ebb-go
 
 go 1.26.0
 

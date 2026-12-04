@@ -9,7 +9,7 @@ import (
 )
 
 func TestExampleMatchesItsDocumentedCycloneDXOutput(t *testing.T) {
-	root := filepath.Join("..", "..", "..", "..")
+	root := filepath.Join("..", "..", "testdata")
 	readme, err := os.ReadFile("README.md")
 	if err != nil {
 		t.Fatal(err)

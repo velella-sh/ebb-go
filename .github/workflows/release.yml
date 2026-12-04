@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.x"
+          check-latest: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - run: go test ./... && go vet ./...
+      - run: scripts/conformance.sh "$RUNNER_TEMP/conformance"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha="$(tr -d '[:space:]' < CONFORMANCE_SHA)"
+          printf 'Conformance baseline: `velella-sh/ebb@%s`, built with `tools/conformance-asset.py` and verified with `sha256sum --check`.\n' "$sha" > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --verify-tag --generate-notes --notes-file "$RUNNER_TEMP/notes.md"
