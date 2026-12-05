@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: velella-sh/ebb
-          ref: 107f33e0bdce00f26e1101219a49d4d9a88ac3d2
+          ref: 964e6dc5e807b4711e1cf4c66fe36fbbb9088fca
           path: suite-source
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -30,7 +30,7 @@ jobs:
       - name: Build and verify the Ebb vector archive
         working-directory: suite-source
         run: |
-          test "$(git rev-parse HEAD)" = '107f33e0bdce00f26e1101219a49d4d9a88ac3d2'
+          test "$(git rev-parse HEAD)" = '964e6dc5e807b4711e1cf4c66fe36fbbb9088fca'
           npm ci --no-audit --no-fund
           npm run build --silent
           python3 tools/conformance-asset.py "$RUNNER_TEMP/suite"
@@ -53,6 +53,7 @@ jobs:
               --report "$RUNNER_TEMP/reader-reports/$file.json" -- "${adapter[@]}" || status=1
           done
           cp "$RUNNER_TEMP"/suite/*.sha256 "$RUNNER_TEMP/reader-reports/"
+          git -C suite-source rev-parse HEAD:conformance HEAD:schemas/lifecycle > "$RUNNER_TEMP/reader-reports/source-trees.txt"
           jq -s 'reduce .[] as $report ({pass:0,fail:0,skipped:0};
             .pass += $report.pass | .fail += $report.fail | .skipped += $report.skipped)' \
             "$RUNNER_TEMP"/reader-reports/*.json | tee "$RUNNER_TEMP/reader-reports/summary.json"
