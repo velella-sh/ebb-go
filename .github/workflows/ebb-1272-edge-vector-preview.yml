@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: velella-sh/ebb
-          ref: 964e6dc5e807b4711e1cf4c66fe36fbbb9088fca
+          ref: 4b206e9ea13b8259016e42aaffafd8ac701e04bd
           path: suite-source
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -30,7 +30,7 @@ jobs:
       - name: Build and verify the Ebb vector archive
         working-directory: suite-source
         run: |
-          test "$(git rev-parse HEAD)" = '964e6dc5e807b4711e1cf4c66fe36fbbb9088fca'
+          test "$(git rev-parse HEAD)" = '4b206e9ea13b8259016e42aaffafd8ac701e04bd'
           npm ci --no-audit --no-fund
           npm run build --silent
           python3 tools/conformance-asset.py "$RUNNER_TEMP/suite"
@@ -46,11 +46,18 @@ jobs:
           schemes="$(jq -er '.schemes | join(",")' <<<"$capabilities")"
           profiles="$(jq -er '.profiles | join(",")' <<<"$capabilities")"
           status=0
-          for file in matching events predictions aliases vers-edges dates replacements; do
+          vector_dir="$RUNNER_TEMP/suite/conformance/vectors"
+          cases="$RUNNER_TEMP/date-cases"
+          mkdir "$cases"
+          jq '[.[] | select(.expected.status != "invalid-date")]' "$vector_dir/dates.json" > "$cases/dates-valid.json"
+          for id in $(jq -r '.[] | select(.expected.status == "invalid-date") | .id' "$vector_dir/dates.json"); do
+            jq --arg id "$id" '[.[] | select(.id == $id)]' "$vector_dir/dates.json" > "$cases/$id.json"
+          done
+          for file in "$vector_dir"/{matching,events,predictions,aliases,vers-edges,replacements}.json "$cases"/*.json; do
             node suite-source/dist/src/cli.js conformance consumer \
               --schemes "$schemes" --profiles "$profiles" \
-              --vectors "$RUNNER_TEMP/suite/conformance/vectors/$file.json" \
-              --report "$RUNNER_TEMP/reader-reports/$file.json" -- "${adapter[@]}" || status=1
+              --vectors "$file" \
+              --report "$RUNNER_TEMP/reader-reports/$(basename "$file")" -- "${adapter[@]}" || status=1
           done
           cp "$RUNNER_TEMP"/suite/*.sha256 "$RUNNER_TEMP/reader-reports/"
           git -C suite-source rev-parse HEAD:conformance HEAD:schemas/lifecycle > "$RUNNER_TEMP/reader-reports/source-trees.txt"
