@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	ebb "github.com/velella-sh/ebb-go"
@@ -19,7 +20,7 @@ var capabilities = struct {
 	Profiles []string `json:"profiles"`
 }{
 	Schemes:  []string{"semver", "npm", "golang", "pep440", "pypi"},
-	Profiles: []string{"ebb.prediction.v1", "historical-projection", "purl-aliases"},
+	Profiles: []string{"ebb.prediction.v1", "historical-projection", "purl-aliases", "replacements"},
 }
 
 type vector struct {
@@ -36,29 +37,42 @@ type vector struct {
 		Historical bool   `json:"historical"`
 	} `json:"query"`
 	Predictions *[]ebb.Prediction `json:"predictions"`
+	Profiles    []string          `json:"profiles"`
+}
+
+type replacementTarget struct {
+	PURL string `json:"purl"`
+	Kind string `json:"kind"`
+	VERS string `json:"vers,omitempty"`
 }
 
 type answer struct {
-	Status         string          `json:"status"`
-	Event          *string         `json:"event"`
-	Deadline       *string         `json:"deadline"`
-	MatchedRuleIDs []string        `json:"matchedRuleIds"`
-	MatchedVia     string          `json:"matchedVia,omitempty"`
-	Prediction     json.RawMessage `json:"prediction,omitempty"`
+	Status         string               `json:"status"`
+	Event          *string              `json:"event"`
+	Deadline       *string              `json:"deadline"`
+	MatchedRuleIDs []string             `json:"matchedRuleIds"`
+	MatchedVia     string               `json:"matchedVia,omitempty"`
+	Prediction     json.RawMessage      `json:"prediction,omitempty"`
+	Replacements   *[]replacementTarget `json:"replacements,omitempty"`
 }
 
 func evaluate(input vector) (answer, error) {
 	query := input.Query
+	out := answer{Status: "unknown", MatchedRuleIDs: []string{}}
+	if input.Predictions != nil {
+		out.Prediction = json.RawMessage("null")
+	}
+	if slices.Contains(input.Profiles, "replacements") {
+		out.Replacements = &[]replacementTarget{}
+	}
+	if _, err := time.Parse(time.DateOnly, query.AsOf); err != nil {
+		out.Status = "invalid-date"
+		return out, nil
+	}
 	identity, err := ebb.PURLIdentity(query.PURL)
 	if err != nil {
 		return answer{}, err
 	}
-	if query.Historical {
-		if _, err := time.Parse(time.DateOnly, query.AsOf); err != nil {
-			return answer{}, fmt.Errorf("invalid historical query date: %w", err)
-		}
-	}
-
 	rules := make(map[string][]json.RawMessage)
 	for _, raw := range input.Rules {
 		var rule struct {
@@ -107,7 +121,6 @@ func evaluate(input vector) (answer, error) {
 		Rules:         append([]json.RawMessage{}, rules[storedIdentity]...),
 	}
 	options := []ebb.Option{ebb.WithRegistry(registry)}
-	out := answer{Status: "unknown", MatchedRuleIDs: []string{}}
 	if input.Predictions != nil {
 		var predictions []ebb.Prediction
 		for _, prediction := range *input.Predictions {
@@ -117,7 +130,6 @@ func evaluate(input vector) (answer, error) {
 			}
 		}
 		options = append(options, ebb.WithPredictions(predictions...))
-		out.Prediction = json.RawMessage("null")
 	}
 	result, err := ebb.Check(storedIdentity, query.Version, options...)
 	if errors.Is(err, ebb.ErrInvalidVersion) {
@@ -136,6 +148,11 @@ func evaluate(input vector) (answer, error) {
 		out.Event = &result.Event
 		if deadline := result.Matches[0].Deadline; deadline != "" {
 			out.Deadline = &deadline
+		}
+		if out.Replacements != nil {
+			for _, target := range result.Matches[0].Replacements {
+				*out.Replacements = append(*out.Replacements, replacementTarget{target.PURL, target.Kind, target.VERS})
+			}
 		}
 		for _, match := range result.Matches {
 			out.MatchedRuleIDs = append(out.MatchedRuleIDs, match.ID)

@@ -35,7 +35,14 @@ jobs:
           go vet ./...
           GOBIN="$RUNNER_TEMP" go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
           "$RUNNER_TEMP/govulncheck" ./...
-      - name: Run the conformance suite from the signed Ebb v0.2.1 release asset
+      - name: Run the conformance suite from the signed Ebb v0.2.2 release asset
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/conformance.sh "$RUNNER_TEMP/conformance"
+      - name: Upload conformance reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: go-${{ matrix.go }}-conformance
+          path: ${{ runner.temp }}/conformance/asset-report-*.json
+          if-no-files-found: warn
