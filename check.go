@@ -35,19 +35,29 @@ type Evidence struct {
 	Pointer    string `json:"pointer,omitempty"`
 }
 
+// Replacement is an immediate migration target recorded in a lifecycle rule.
+type Replacement struct {
+	PURL string `json:"purl"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	VERS string `json:"vers,omitempty"`
+	Note string `json:"note,omitempty"`
+}
+
 // Rule is the lifecycle claim and evidence relevant to a matched version.
 type Rule struct {
-	ID             string     `json:"id"`
-	PURL           string     `json:"purl"`
-	VERS           string     `json:"vers"`
-	Event          string     `json:"event"`
-	Title          string     `json:"title"`
-	Summary        string     `json:"summary"`
-	Severity       string     `json:"severity"`
-	Deadline       string     `json:"deadline,omitempty"`
-	Confidence     string     `json:"confidence,omitempty"`
-	ConfidenceNote string     `json:"confidenceNote,omitempty"`
-	Sources        []Evidence `json:"sources"`
+	ID             string        `json:"id"`
+	PURL           string        `json:"purl"`
+	VERS           string        `json:"vers"`
+	Event          string        `json:"event"`
+	Title          string        `json:"title"`
+	Summary        string        `json:"summary"`
+	Severity       string        `json:"severity"`
+	Deadline       string        `json:"deadline,omitempty"`
+	Confidence     string        `json:"confidence,omitempty"`
+	ConfidenceNote string        `json:"confidenceNote,omitempty"`
+	Sources        []Evidence    `json:"sources"`
+	Replacements   []Replacement `json:"replacements,omitempty"`
 	lineDeadlines  map[string]string
 }
 
@@ -188,6 +198,7 @@ func (c *Checker) Check(purl, version string) (Result, error) {
 		}
 		if matched {
 			rule.Sources = slices.Clone(rule.Sources)
+			rule.Replacements = slices.Clone(rule.Replacements)
 			rule.Deadline = rule.deadlineForVersion(version)
 			out.Matches = append(out.Matches, rule)
 			datedEnd = datedEnd || (rule.Deadline != "" && (rule.Event == "end-of-life" || rule.Event == "scheduled-end-of-life"))
