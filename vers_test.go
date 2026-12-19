@@ -107,7 +107,7 @@ func TestVERSInputErrors(t *testing.T) {
 		rangeText, version string
 		err                error
 	}{
-		{"vers:maven/*", "1.0.Final", ErrUnsupportedScheme},
+		{"vers:maven/*", "1.0.Unknown", ErrUnsupportedScheme},
 		{"vers:npm/*", "not-a-version", ErrInvalidVersion},
 		{"vers:pep440/>=1.0", "not-a-version", ErrInvalidVersion},
 		{"vers:npm/>1.0.0|>=2.0.0", "1.5.0", ErrInvalidRange},
@@ -128,6 +128,12 @@ func TestPublishedRanges(t *testing.T) {
 		expression, version string
 		want                bool
 	}{
+		{"vers:apk/2.9.16-r0", "2.9.16-r1", false},
+		{"vers:rpm/4.4.19-14.el8", "4.4.19-14.el8", true},
+		{"vers:deb/3.11-2|3.11-3", "3.11-3", true},
+		{"vers:maven/*", "1.0.Final", true},
+		{"vers:maven/>=7.4.11.Final|<=8.0.0.Beta1", "7.4.11", true},
+		{"vers:semver/7.4-alpine", "7.4.0-alpine", true},
 		{"vers:maven/>=9.0.0.Beta2|<=9.0.0.Beta3", "9.0.0.Beta3", true},
 		{"vers:maven/>=9.0.0.Beta2|<=9.0.0.Beta3", "9.0.0", false},
 		{"vers:nuget/>=1.0.0.14|<=1.8.13%2Bbuild", "1.0.0.9", false},
@@ -141,5 +147,11 @@ func TestPublishedRanges(t *testing.T) {
 		if err != nil || got != tc.want {
 			t.Errorf("%s %s: %v %v", tc.expression, tc.version, got, err)
 		}
+	}
+}
+
+func TestUnsupportedDistroOrdering(t *testing.T) {
+	if _, err := VersContains("vers:deb/3.11-2|<4.0", "3.11-2"); !errors.Is(err, ErrUnsupportedScheme) {
+		t.Fatalf("got %v", err)
 	}
 }

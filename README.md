@@ -63,5 +63,6 @@ single-run timings for the seeded profile, not release certification.
 The weekly CI job verifies the latest data release, pins the published Ebb CLI
 to it, and compares coverage, event, deadline and ordered rule IDs for one query
 per rule. The reader also handles numeric dotted releases for intdot, Maven,
-NuGet, Composer, Gem and Cargo. Vendor qualifiers are limited to Maven Alpha/Beta,
+NuGet, Composer, Gem and Cargo. Vendor qualifiers are limited to Maven Alpha/Beta/Final,
 numeric NuGet and Composer prereleases, and NuGet build metadata.
+APK, DEB and RPM support exact build lists only. Ordered distro ranges raise an unsupported scheme error.

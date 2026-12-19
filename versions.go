@@ -184,10 +184,14 @@ func compareIdentifier(a, b string, numericOrder int) int {
 
 // Only compare the dotted releases and prerelease forms used by Ebb data.
 // Reject other vendor qualifiers instead of guessing their ordering.
+var mavenFinal = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)*\.Final$`)
 var dottedRelease = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)*)(?:\.(Alpha|Beta)([0-9]+)|-([0-9]+))?(\+[0-9A-Za-z.-]+)?$`)
 
 func dottedParser(scheme string) func(string) (orderedVersion, error) {
 	return func(value string) (orderedVersion, error) {
+		if scheme == "maven" && mavenFinal.MatchString(value) {
+			value = strings.TrimSuffix(value, ".Final")
+		}
 		parts := dottedRelease.FindStringSubmatch(value)
 		if parts == nil || len(value) > 256 || (parts[2] != "" && scheme != "maven") ||
 			(parts[4] != "" && scheme != "nuget" && scheme != "composer") ||
