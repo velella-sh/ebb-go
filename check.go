@@ -123,7 +123,7 @@ func WithBundle(bundle *Bundle) Option {
 			if sha256.Sum256(raw) != verified.hash {
 				return fmt.Errorf("%w: bundle registry %s changed after verification", ErrDigestMismatch, verified.path)
 			}
-			registry, err := LoadRegistry(bytes.NewReader(raw))
+			registry, err := LoadRegistryWithLimit(bytes.NewReader(raw), int64(len(raw)))
 			if err != nil {
 				return fmt.Errorf("load %s: %w", verified.path, err)
 			}
@@ -213,7 +213,7 @@ func (c *Checker) Check(purl, version string) (Result, error) {
 
 var eventRank = map[string]int{
 	"end-of-life": 1, "removed": 2, "end-of-support": 3, "deprecated": 4,
-	"scheduled-end-of-life": 5, "end-of-active-support": 6, "end-of-extended-support": 7,
+	"scheduled-end-of-life": 5, "end-of-active-support": 5, "end-of-extended-support": 5,
 }
 
 func compareRules(a, b Rule) int {

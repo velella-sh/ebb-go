@@ -112,8 +112,8 @@ func TestLoadRejectsMalformedAndOversizedDocuments(t *testing.T) {
 			t.Fatalf("accepted malformed registry %s", text)
 		}
 	}
-	stream := io.LimitReader(repeatByte{' '}, maxDocumentBytes+1)
-	if result, err := LoadRegistry(stream); result != nil || err == nil || !strings.Contains(err.Error(), "16 MiB") {
+	stream := io.LimitReader(repeatByte{' '}, 1025)
+	if result, err := LoadRegistryWithLimit(stream, 1024); result != nil || err == nil || !strings.Contains(err.Error(), "1024 bytes") {
 		t.Fatalf("expected rejected oversized reader, got %v, %v", result, err)
 	}
 	if _, err := LoadBundle(strings.NewReader("{}"), "malformed"); err == nil {
@@ -145,5 +145,19 @@ func TestCanonicalBundleJSON(t *testing.T) {
 	want := "{\"𐀀\":[\"<>&\",\"\u2028\",\"\\u0001\",\"\\\\u2028\",0],\"\":100}"
 	if err != nil || string(raw) != want {
 		t.Fatalf("canonical JSON = %q, %v; want %q", raw, err, want)
+	}
+}
+
+func TestDocumentLimits(t *testing.T) {
+	if DefaultMaxDocumentBytes <= 346473193 {
+		t.Fatal("limit below projection")
+	}
+	raw := fixtureBundle(t, "ebb.data-bundle.v2")
+	digest := fmt.Sprintf("%x", sha256.Sum256(raw))
+	for _, limit := range []int64{-1, 0, 1<<63 - 1, int64(len(raw) - 1), int64(len(raw))} {
+		_, err := LoadBundleWithLimit(bytes.NewReader(raw), digest, limit)
+		if (err == nil) != (limit == int64(len(raw))) {
+			t.Fatalf("limit %d: %v", limit, err)
+		}
 	}
 }
