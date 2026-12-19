@@ -3,12 +3,14 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	ebb "github.com/velella-sh/ebb-go"
@@ -133,7 +135,11 @@ func evaluate(input vector) (answer, error) {
 	}
 	if result.Status == ebb.Affected {
 		out.Status = string(result.Status)
-		out.Event = &result.Event
+		// The CLI groups scheduled events by date. The wire protocol keeps
+		// three distinct events in lifecycle precedence order.
+		scheduled := map[string]int{"scheduled-end-of-life": 1, "end-of-active-support": 2, "end-of-extended-support": 3}
+		slices.SortStableFunc(result.Matches, func(a, b ebb.Rule) int { return cmp.Compare(scheduled[a.Event], scheduled[b.Event]) })
+		out.Event = &result.Matches[0].Event
 		if deadline := result.Matches[0].Deadline; deadline != "" {
 			out.Deadline = &deadline
 		}

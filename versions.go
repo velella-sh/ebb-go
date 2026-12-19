@@ -181,3 +181,29 @@ func compareIdentifier(a, b string, numericOrder int) int {
 		return cmp.Compare(a, b)
 	}
 }
+
+// Only compare the dotted releases and prerelease forms used by Ebb data.
+// Reject other vendor qualifiers instead of guessing their ordering.
+var dottedRelease = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)*)(?:\.(Alpha|Beta)([0-9]+)|-([0-9]+))?(\+[0-9A-Za-z.-]+)?$`)
+
+func dottedParser(scheme string) func(string) (orderedVersion, error) {
+	return func(value string) (orderedVersion, error) {
+		parts := dottedRelease.FindStringSubmatch(value)
+		if parts == nil || len(value) > 256 || (parts[2] != "" && scheme != "maven") ||
+			(parts[4] != "" && scheme != "nuget" && scheme != "composer") ||
+			(parts[5] != "" && scheme != "nuget") {
+			return nil, fmt.Errorf("%w: %s %q", ErrUnsupportedScheme, scheme, value)
+		}
+		// Numeric release components compare with trailing zero padding.
+		key := pep440Key{release: strings.Split(parts[1], "."), pre: 3, preNumber: "0"}
+		switch {
+		case parts[2] == "Alpha":
+			key.pre, key.preNumber = 0, parts[3]
+		case parts[2] == "Beta":
+			key.pre, key.preNumber = 1, parts[3]
+		case parts[4] != "":
+			key.pre, key.preNumber = 0, parts[4]
+		}
+		return key, nil
+	}
+}

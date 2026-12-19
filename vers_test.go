@@ -107,7 +107,7 @@ func TestVERSInputErrors(t *testing.T) {
 		rangeText, version string
 		err                error
 	}{
-		{"vers:maven/*", "1.0", ErrUnsupportedScheme},
+		{"vers:maven/*", "1.0.Final", ErrUnsupportedScheme},
 		{"vers:npm/*", "not-a-version", ErrInvalidVersion},
 		{"vers:pep440/>=1.0", "not-a-version", ErrInvalidVersion},
 		{"vers:npm/>1.0.0|>=2.0.0", "1.5.0", ErrInvalidRange},
@@ -119,6 +119,27 @@ func TestVERSInputErrors(t *testing.T) {
 		actual, err := VersContains(tc.rangeText, tc.version)
 		if actual || !errors.Is(err, tc.err) {
 			t.Errorf("VersContains(%q, %q) = %v, %v; want %v", tc.rangeText, tc.version, actual, err, tc.err)
+		}
+	}
+}
+
+func TestPublishedRanges(t *testing.T) {
+	for _, tc := range []struct {
+		expression, version string
+		want                bool
+	}{
+		{"vers:maven/>=9.0.0.Beta2|<=9.0.0.Beta3", "9.0.0.Beta3", true},
+		{"vers:maven/>=9.0.0.Beta2|<=9.0.0.Beta3", "9.0.0", false},
+		{"vers:nuget/>=1.0.0.14|<=1.8.13%2Bbuild", "1.0.0.9", false},
+		{"vers:nuget/>=1.0.0.14|<=1.8.13%2Bbuild", "1.8.13", true},
+		{"vers:composer/<13.0.0-0", "13.0.0", false},
+		{"vers:intdot/>=9.6|<9.7", "9.6.1", true},
+		{"vers:gem/2.17.1.1", "2.17.1", false},
+		{"vers:cargo/*", "1.0.0", true},
+	} {
+		got, err := VersContains(tc.expression, tc.version)
+		if err != nil || got != tc.want {
+			t.Errorf("%s %s: %v %v", tc.expression, tc.version, got, err)
 		}
 	}
 }

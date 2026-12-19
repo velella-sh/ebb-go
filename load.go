@@ -14,7 +14,8 @@ import (
 	"time"
 )
 
-const maxDocumentBytes = 16 << 20
+// DefaultMaxDocumentBytes limits each registry or bundle to 512 MiB.
+const DefaultMaxDocumentBytes = 512 << 20
 
 var (
 	// ErrDigestMismatch means the transport, a file, or the content digest did not verify.
@@ -73,9 +74,14 @@ type bundleWire struct {
 	Files map[string]json.RawMessage `json:"files"`
 }
 
-// LoadRegistry reads a v2 registry from r, with a maximum size of 16 MiB.
+// LoadRegistry reads a v2 registry from r, up to DefaultMaxDocumentBytes.
 func LoadRegistry(r io.Reader) (*Registry, error) {
-	raw, err := readDocument(r)
+	return LoadRegistryWithLimit(r, DefaultMaxDocumentBytes)
+}
+
+// LoadRegistryWithLimit caps a registry at maxBytes, which must be positive.
+func LoadRegistryWithLimit(r io.Reader, maxBytes int64) (*Registry, error) {
+	raw, err := readDocument(r, maxBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -105,16 +111,21 @@ func loadRegistry(raw []byte, document map[string]any) (*Registry, error) {
 	return &registry, nil
 }
 
-// LoadBundle reads a v1 or v2 bundle from r, with a maximum size of 16 MiB.
+// LoadBundle reads a v1 or v2 bundle from r, up to DefaultMaxDocumentBytes.
 // expectedSHA256 is the trusted SHA-256 of its exact bytes (with an optional
 // "sha256:" prefix). Obtain it through authenticated release verification.
 // The reader also checks the files and content address in the manifest.
 func LoadBundle(r io.Reader, expectedSHA256 string) (*Bundle, error) {
+	return LoadBundleWithLimit(r, expectedSHA256, DefaultMaxDocumentBytes)
+}
+
+// LoadBundleWithLimit applies the same verification as LoadBundle with a positive byte limit.
+func LoadBundleWithLimit(r io.Reader, expectedSHA256 string, maxBytes int64) (*Bundle, error) {
 	expected, err := hex.DecodeString(strings.TrimPrefix(expectedSHA256, "sha256:"))
 	if err != nil || len(expected) != sha256.Size {
 		return nil, errors.New("expected a trusted SHA-256 digest for the Ebb bundle")
 	}
-	raw, err := readDocument(r)
+	raw, err := readDocument(r, maxBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -253,16 +264,19 @@ func onlyFields(document map[string]any, names ...string) bool {
 	return true
 }
 
-func readDocument(r io.Reader) ([]byte, error) {
+func readDocument(r io.Reader, maxBytes int64) ([]byte, error) {
 	if r == nil {
 		return nil, errors.New("Ebb document reader is nil")
 	}
-	raw, err := io.ReadAll(io.LimitReader(r, maxDocumentBytes+1))
+	if maxBytes <= 0 || maxBytes == 1<<63-1 {
+		return nil, errors.New("invalid Ebb document byte limit")
+	}
+	raw, err := io.ReadAll(io.LimitReader(r, maxBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("read Ebb document: %w", err)
 	}
-	if len(raw) > maxDocumentBytes {
-		return nil, errors.New("Ebb document exceeds 16 MiB")
+	if int64(len(raw)) > maxBytes {
+		return nil, fmt.Errorf("Ebb document exceeds %d bytes", maxBytes)
 	}
 	return raw, nil
 }

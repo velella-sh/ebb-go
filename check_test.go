@@ -93,7 +93,7 @@ func TestCheckSkipsSymbolOnlyRulesAndRejectsUnsupportedComparisons(t *testing.T)
 	}
 
 	goRegistry := openRegistry(t, "testdata/registry/go.json")
-	goRegistry.Rules[0] = bytes.Replace(goRegistry.Rules[0], []byte("vers:golang/"), []byte("vers:maven/"), 1)
+	goRegistry.Rules[0] = bytes.Replace(goRegistry.Rules[0], []byte("vers:golang/"), []byte("vers:unknown/"), 1)
 	if _, err := Check("pkg:generic/golang", "1.25.4", WithRegistry(goRegistry)); !errors.Is(err, ErrUnsupportedScheme) {
 		t.Fatalf("unsupported scheme must remain distinguishable from NotAffected: %v", err)
 	}
@@ -122,7 +122,7 @@ func TestCheckKeepsPlanningEstimatesSeparate(t *testing.T) {
 	if err != nil || result.Status != Affected || result.Event != "end-of-life" || len(result.Predictions) != 0 {
 		t.Fatalf("published end-of-life date must supersede competing estimate: %+v, %v", result, err)
 	}
-	p.LineVERS = "vers:maven/*"
+	p.LineVERS = "vers:unknown/*"
 	result, err = Check(p.PURL, "99.1.0", WithRegistry(python), WithPredictions(p))
 	if err != nil || result.Status != NotAffected || len(result.PredictionNotes) != 1 {
 		t.Fatalf("unsupported estimate comparison must not change known coverage: %+v, %v", result, err)

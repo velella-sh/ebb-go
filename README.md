@@ -4,7 +4,7 @@ The module path is `github.com/velella-sh/ebb-go` and the package name is `ebb`.
 
 - `PURLIdentity` parses a PURL and keeps its canonical type, namespace and name. Conformance tests use the repository's upstream vectors for generic, npm, Go, PyPI and GitHub PURLs.
 - `VersContains` compares `semver`, `npm`, `golang` and `pep440` (`pypi` in the upstream vectors). Check the error before interpreting the Boolean result. `ErrUnsupportedScheme` identifies a scheme this reader cannot evaluate.
-- `LoadRegistry` reads a v2 registry envelope from an `io.Reader`. `LoadBundle` reads a v1 or v2 bundle and checks its exact SHA-256, the SHA-256 and size of each file, and the manifest's content address. Both cap input at 16 MiB. Rules remain JSON for caller-level validation and matching.
+- `LoadRegistry` reads a v2 registry envelope from an `io.Reader`. `LoadBundle` reads a v1 or v2 bundle and checks its exact SHA-256, the SHA-256 and size of each file, and the manifest's content address. Both cap input at 512 MiB per document. Use `LoadRegistryWithLimit(r, maxBytes)` or `LoadBundleWithLimit(r, digest, maxBytes)` for a positive byte limit. Reuse one `NewChecker` per snapshot to index PURLs once. Rules remain JSON for caller-level validation and matching.
 
 ## Check a component
 
@@ -30,7 +30,7 @@ go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
 govulncheck ./...
 ```
 
-The conformance adapter reads newline-delimited vectors from stdin and writes one JSON result per line to stdout. `scripts/conformance.sh` downloads the signed `ebb-conformance-0.2.1.tar.gz` release asset of [velella-sh/ebb](https://github.com/velella-sh/ebb), verifies it with `sha256sum --check` and `gh attestation verify`, and runs it against the adapter with the published `@velella/ebb@0.2.1` CLI. It needs the authenticated GitHub CLI (`gh`), Node.js and `jq`.
+The conformance adapter reads newline-delimited vectors from stdin and writes one JSON result per line to stdout. `scripts/conformance.sh` downloads the signed `ebb-conformance-0.2.4.tar.gz` release asset of [velella-sh/ebb](https://github.com/velella-sh/ebb), verifies it with `sha256sum --check` and `gh attestation verify`, and runs it against the adapter with the published `@velella/ebb@0.2.4` CLI. It needs the authenticated GitHub CLI (`gh`), Node.js and `jq`.
 
 ```bash
 scripts/conformance.sh
@@ -40,8 +40,22 @@ The adapter handles historical projections and reviewed aliases supplied in the 
 
 ## Conformance baseline
 
-The suite is the `ebb-conformance-0.2.1.tar.gz` asset of the `velella-sh/ebb` v0.2.1 release, attested for `refs/tags/v0.2.1`. The version is set in `scripts/conformance.sh` (`EBB_ASSET_VERSION`). Release notes name this asset version.
+The suite is the `ebb-conformance-0.2.4.tar.gz` asset of the `velella-sh/ebb` v0.2.4 release, attested for `refs/tags/v0.2.4`. The version is set in `scripts/conformance.sh` (`EBB_ASSET_VERSION`). Release notes name this asset version.
 
 ## Releases
 
 Releases use ordinary tags of the form `vX.Y.Z` at the repository root. This module replaces `github.com/velella-sh/ebb/readers/go`, which is deprecated.
+
+## Large data and parity
+
+Set `EBB_SCALE_DIR` to the extracted `conformance/profiles/scale` directory and run
+`go test -count=1 -v -run '^TestScale$' .`. A local development run on macOS arm64
+with Go 1.27.5 loaded and indexed 100,000 rules (305,915,381 bytes across 28
+registry files) in 5.09 s and checked all 1,000 vectors in 5.23 ms. These are
+single-run timings for the seeded profile, not release certification.
+
+The weekly CI job verifies the latest data release, pins the published Ebb CLI
+to it, and compares coverage, event, deadline and ordered rule IDs for one query
+per rule. The reader also handles numeric dotted releases for intdot, Maven,
+NuGet, Composer, Gem and Cargo. Vendor qualifiers are limited to Maven Alpha/Beta,
+numeric NuGet and Composer prereleases, and NuGet build metadata.

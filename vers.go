@@ -41,6 +41,7 @@ func (c constraint) bound() int {
 
 // VersContains evaluates an Ebb VERS range using SemVer (semver, npm and
 // golang) or PEP 440 (pep440 and its upstream name pypi).
+// Dotted releases are also supported for intdot, maven, nuget, composer, gem and cargo.
 // A false result with a nil error means a comparable version outside the range.
 func VersContains(value, version string) (bool, error) {
 	scheme, body, ok := strings.Cut(strings.TrimSpace(value), "/")
@@ -55,6 +56,8 @@ func VersContains(value, version string) (bool, error) {
 	switch scheme {
 	case "semver", "npm", "golang":
 		parse = parseSemver
+	case "intdot", "maven", "nuget", "composer", "gem", "cargo":
+		parse = dottedParser(scheme)
 	case "pep440", "pypi":
 		parse = parsePEP440
 	default:
