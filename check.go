@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -37,24 +38,31 @@ type Evidence struct {
 
 // Rule is the lifecycle claim and evidence relevant to a matched version.
 type Rule struct {
-	ID             string     `json:"id"`
-	PURL           string     `json:"purl"`
-	VERS           string     `json:"vers"`
-	Event          string     `json:"event"`
-	Title          string     `json:"title"`
-	Summary        string     `json:"summary"`
-	Severity       string     `json:"severity"`
-	Deadline       string     `json:"deadline,omitempty"`
-	Confidence     string     `json:"confidence,omitempty"`
-	ConfidenceNote string     `json:"confidenceNote,omitempty"`
-	Sources        []Evidence `json:"sources"`
-	lineDeadlines  map[string]string
+	ID                   string            `json:"id"`
+	PURL                 string            `json:"purl"`
+	VERS                 string            `json:"vers"`
+	Event                string            `json:"event"`
+	Title                string            `json:"title"`
+	Summary              string            `json:"summary"`
+	Severity             string            `json:"severity"`
+	Deadline             string            `json:"deadline,omitempty"`
+	Confidence           string            `json:"confidence,omitempty"`
+	ConfidenceNote       string            `json:"confidenceNote,omitempty"`
+	Sources              []Evidence        `json:"sources"`
+	ReleaseLineDeadlines map[string]string `json:"releaseLineDeadlines,omitempty"`
+	EndOfLifeMonth       string            `json:"endOfLifeMonth,omitempty"`
+	Estimated            *bool             `json:"estimated,omitempty"`
+	CalendarSequence     *int32            `json:"calendarSequence,omitempty"`
+	UsageScope           string            `json:"usageScope,omitempty"`
+	// Package and Action are derived from the PURL, not part of the wire rule.
+	Package string `json:"-"`
+	Action  string `json:"-"`
 }
 
 var versionLine = regexp.MustCompile(`(?i)^v?(?:0+!)?([0-9]+)(?:\.([0-9]+))?`)
 
 func (r Rule) deadlineForVersion(version string) string {
-	if r.lineDeadlines == nil {
+	if r.ReleaseLineDeadlines == nil {
 		return r.Deadline
 	}
 	line := versionLine.FindStringSubmatch(version)
@@ -70,11 +78,11 @@ func (r Rule) deadlineForVersion(version string) string {
 		if minor == "" {
 			minor = "0"
 		}
-		if date := r.lineDeadlines[major+"."+minor]; calendarDay(date) {
+		if date := r.ReleaseLineDeadlines[major+"."+minor]; calendarDay(date) {
 			return date
 		}
 	}
-	if date := r.lineDeadlines[major]; calendarDay(date) {
+	if date := r.ReleaseLineDeadlines[major]; calendarDay(date) {
 		return date
 	}
 	return ""
@@ -188,6 +196,13 @@ func (c *Checker) Check(purl, version string) (Result, error) {
 		}
 		if matched {
 			rule.Sources = slices.Clone(rule.Sources)
+			rule.ReleaseLineDeadlines = maps.Clone(rule.ReleaseLineDeadlines)
+			if rule.Estimated != nil {
+				rule.Estimated = new(*rule.Estimated)
+			}
+			if rule.CalendarSequence != nil {
+				rule.CalendarSequence = new(*rule.CalendarSequence)
+			}
 			rule.Deadline = rule.deadlineForVersion(version)
 			out.Matches = append(out.Matches, rule)
 			datedEnd = datedEnd || (rule.Deadline != "" && (rule.Event == "end-of-life" || rule.Event == "scheduled-end-of-life"))
@@ -237,9 +252,12 @@ func (c *Checker) addRegistry(registry *Registry) error {
 	for _, raw := range registry.Rules {
 		var record struct {
 			Rule
-			LineDeadlines map[string]string       `json:"x-release-line-deadlines"`
-			Usage         []struct{ Kind string } `json:"usage"`
-			UsageScope    struct{ Scope string }  `json:"x-usage"`
+			LineDeadlines map[string]string         `json:"x-release-line-deadlines"`
+			Usage         []struct{ Kind string }   `json:"usage"`
+			LegacyUsage   struct{ Scope string }    `json:"x-usage"`
+			Ruby          struct{ Estimated *bool } `json:"x-ruby"`
+			Calendar      struct{ Sequence *int32 } `json:"x-ical"`
+			Ecosystem     string                    `json:"ecosystem"`
 		}
 		if err := json.Unmarshal(raw, &record); err != nil {
 			return fmt.Errorf("decode Ebb rule: %w", err)
@@ -254,23 +272,81 @@ func (c *Checker) addRegistry(registry *Registry) error {
 				return fmt.Errorf("rule %q has unknown usage kind %q", record.ID, usage.Kind)
 			}
 		}
-		if !packageRule || record.UsageScope.Scope == "source" {
+		if record.UsageScope == "" {
+			record.UsageScope = record.LegacyUsage.Scope
+		}
+		if !packageRule || record.UsageScope == "source" {
 			continue
 		}
-		identity, err := PURLIdentity(record.PURL)
+		parsed, err := parsePURL(record.PURL)
 		if err != nil {
 			return fmt.Errorf("rule %q: %w", record.ID, err)
+		}
+		parsed.Version, parsed.Qualifiers, parsed.Subpath = "", nil, ""
+		identity := parsed.String()
+		name := parsed.Name
+		if parsed.Namespace != "" {
+			name = parsed.Namespace + "/" + name
+		}
+		switch parsed.Type {
+		case "npm", "pub":
+			record.Package = name
+		case "github":
+			if cmp.Or(record.Ecosystem, registry.Ecosystem) == "github-actions" {
+				record.Action = name
+			}
+		}
+		if record.ReleaseLineDeadlines == nil {
+			record.ReleaseLineDeadlines = record.LineDeadlines
+		}
+		if record.Estimated == nil {
+			record.Estimated = record.Ruby.Estimated
+		}
+		if record.CalendarSequence == nil {
+			record.CalendarSequence = record.Calendar.Sequence
+		}
+		if record.EndOfLifeMonth == "" {
+			record.EndOfLifeMonth = extensionMonth(raw)
 		}
 		if err := validateRule(record.Rule); err != nil {
 			return fmt.Errorf("rule %q: %w", record.ID, err)
 		}
-		record.Rule.lineDeadlines = record.LineDeadlines
+
 		c.rules[identity] = append(c.rules[identity], record.Rule)
 	}
 	return nil
 }
 
+// Legacy month precision can occur in any ecosystem extension.
+func extensionMonth(raw json.RawMessage) string {
+	if !bytes.Contains(raw, []byte("endOfLifeMonth")) {
+		return ""
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return ""
+	}
+	for _, key := range slices.Sorted(maps.Keys(fields)) {
+		if !strings.HasPrefix(key, "x-") {
+			continue
+		}
+		var hint struct {
+			EndOfLifeMonth string `json:"endOfLifeMonth"`
+		}
+		if json.Unmarshal(fields[key], &hint) == nil && calendarDay(hint.EndOfLifeMonth+"-01") {
+			return hint.EndOfLifeMonth
+		}
+	}
+	return ""
+}
+
 func validateRule(r Rule) error {
+	if r.CalendarSequence != nil && *r.CalendarSequence < 0 {
+		return fmt.Errorf("negative calendar sequence")
+	}
+	if r.EndOfLifeMonth != "" && !calendarDay(r.EndOfLifeMonth+"-01") {
+		return fmt.Errorf("invalid end-of-life month")
+	}
 	if r.ID == "" || r.VERS == "" || eventRank[r.Event] == 0 {
 		return fmt.Errorf("missing ID or VERS, or an unsupported lifecycle event")
 	}

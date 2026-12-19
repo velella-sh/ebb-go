@@ -54,6 +54,25 @@ func VersContains(value, version string) (bool, error) {
 	}
 	var parse func(string) (orderedVersion, error)
 	switch scheme {
+	case "apk", "deb", "rpm":
+		// Published distribution rules enumerate literal package builds.
+		// Do not infer an ordering for distribution-specific ranges.
+		version = strings.TrimSpace(version)
+		if version == "" {
+			return false, ErrInvalidVersion
+		}
+		found := false
+		for part := range strings.SplitSeq(body, "|") {
+			if strings.ContainsAny(part, "<>!=*") {
+				return false, fmt.Errorf("%w: %s requires exact builds", ErrUnsupportedScheme, scheme)
+			}
+			build, err := url.PathUnescape(part)
+			if err != nil || build == "" {
+				return false, ErrInvalidRange
+			}
+			found = found || version == build
+		}
+		return found, nil
 	case "semver", "npm", "golang":
 		parse = parseSemver
 	case "intdot", "maven", "nuget", "composer", "gem", "cargo":

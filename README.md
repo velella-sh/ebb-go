@@ -14,6 +14,12 @@ Optional `WithPredictions` input follows the draft prediction profile. A result 
 
 For repeated calls, create one `NewChecker` and reuse it across components. The [CycloneDX example](examples/sbom/README.md) shows this with a checked-in SBOM.
 
+### Optional rule fields
+
+Matches expose `ReleaseLineDeadlines`, `EndOfLifeMonth`, `Estimated` and `CalendarSequence`. A nil pointer distinguishes an absent estimate or sequence from false or zero. `Package` (npm and pub) and `Action` (GitHub Actions) come from the decoded PURL. A line map takes precedence over the rule deadline. The reader checks major.minor before major and leaves the date unknown for unlisted lines. Rules with `usageScope` set to `source` cannot match a component check.
+
+Core values take precedence over legacy extensions. Ebb plans to remove duplicate data in 0.2.7. For releases without the new vectors, tests use a copy of [the upstream extension cases](https://github.com/velella-sh/ebb/blob/2f9dbc18ba3cafd1c1dbbf5b31333ac5ea83b69f/conformance/vectors/extension-fields.json).
+
 ## Verify a release before loading
 
 Use the signed-release instructions to verify the downloaded bundle and release log with `cosign verify-blob`, the release workflow's GitHub identity and its OIDC issuer. Pass the verified log's `bundleSha256` for that version to `LoadBundle`. Scanners supply their own readers and choose where to obtain the bytes. [Ebb release verification](https://velella.sh/ebb/verify/)
@@ -57,5 +63,6 @@ single-run timings for the seeded profile, not release certification.
 The weekly CI job verifies the latest data release, pins the published Ebb CLI
 to it, and compares coverage, event, deadline and ordered rule IDs for one query
 per rule. The reader also handles numeric dotted releases for intdot, Maven,
-NuGet, Composer, Gem and Cargo. Vendor qualifiers are limited to Maven Alpha/Beta,
+NuGet, Composer, Gem and Cargo. Vendor qualifiers are limited to Maven Alpha/Beta/Final,
 numeric NuGet and Composer prereleases, and NuGet build metadata.
+APK, DEB and RPM support exact build lists only. Ordered distro ranges raise an unsupported scheme error.

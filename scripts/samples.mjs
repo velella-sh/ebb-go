@@ -24,7 +24,7 @@ assert.equal(data.contentDigest, manifest.contentDigest);
 const queries = rules.map(({ purl, vers }) => {
   const first = vers.slice(vers.indexOf("/") + 1).split("|")[0];
   const version = first === "*" ? "1.0.0" : first.startsWith("<") ? "0.0.0" :
-    decodeURIComponent(first.replace(/^>=?|^=/, ""));
+    decodeURIComponent(first.replace(/^(?:>=?|!?=)/, ""));
   return { purl, version };
 });
 const { results } = cli(["check-all"], queries.map(q => `${q.purl}@${encodeURIComponent(q.version)}\n`).join(""));
