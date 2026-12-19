@@ -28,10 +28,14 @@ schemes="$(jq -er '.schemes | join(",")' <<<"$capabilities")"
 profiles="$(jq -er '.profiles | join(",")' <<<"$capabilities")"
 
 status=0
-for vector in matching events predictions aliases; do
+for vector in matching events predictions aliases extension-fields; do
+  vectors="$work/asset/suite/conformance/vectors/$vector.json"
+  if [[ "$vector" == extension-fields && ! -f "$vectors" ]]; then
+    vectors="$here/testdata/extension-fields.json"
+  fi
   npx --yes "@velella/ebb@$version" conformance consumer \
     --schemes "$schemes" --profiles "$profiles" \
-    --vectors "$work/asset/suite/conformance/vectors/$vector.json" \
+    --vectors "$vectors" \
     --report "$work/asset-report-$vector.json" -- "$adapter" || status=1
 done
 exit "$status"
