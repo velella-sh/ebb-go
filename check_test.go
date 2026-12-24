@@ -130,7 +130,7 @@ func TestCheckKeepsPlanningEstimatesSeparate(t *testing.T) {
 }
 
 func TestCheckFromVerifiedBundle(t *testing.T) {
-	body := fixtureBundle(t, "ebb.data-bundle.v2")
+	body := fixtureBundle(t)
 	bundle, err := LoadBundle(bytes.NewReader(body), fmt.Sprintf("%x", sha256.Sum256(body)))
 	if err != nil {
 		t.Fatal(err)

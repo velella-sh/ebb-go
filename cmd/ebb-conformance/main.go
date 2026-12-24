@@ -97,7 +97,11 @@ func evaluate(input vector) (answer, error) {
 	storedIdentity := identity
 	if len(rules[identity]) == 0 {
 		for _, alias := range input.Aliases {
-			if alias.Canonical == identity {
+			if alias.PURL == identity && len(rules[alias.Canonical]) > 0 {
+				storedIdentity = alias.Canonical
+				break
+			}
+			if alias.Canonical == identity && len(rules[alias.PURL]) > 0 {
 				storedIdentity = alias.PURL
 				break
 			}

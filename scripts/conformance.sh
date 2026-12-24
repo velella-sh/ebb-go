@@ -8,7 +8,7 @@
 # Usage: scripts/conformance.sh [workdir]
 set -euo pipefail
 
-version="${EBB_ASSET_VERSION:-0.2.4}"
+version="${EBB_ASSET_VERSION:-0.3.0}"
 here="$(cd "$(dirname "$0")/.." && pwd)"
 work="${1:-$(mktemp -d)}"
 mkdir -p "$work/asset"

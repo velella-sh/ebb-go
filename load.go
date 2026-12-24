@@ -93,7 +93,7 @@ func LoadRegistryWithLimit(r io.Reader, maxBytes int64) (*Registry, error) {
 }
 
 func loadRegistry(raw []byte, document map[string]any) (*Registry, error) {
-	if !onlyFields(document, "schemaVersion", "ecosystem", "freshness", "rules") {
+	if !onlyFields(document, "schemaVersion", "ecosystem", "freshness", "rules", "unmaintained", "runtimeSupport", "supportContext") {
 		return nil, errors.New("unexpected Ebb registry field")
 	}
 	var registry Registry
@@ -111,7 +111,7 @@ func loadRegistry(raw []byte, document map[string]any) (*Registry, error) {
 	return &registry, nil
 }
 
-// LoadBundle reads a v1 or v2 bundle from r, up to DefaultMaxDocumentBytes.
+// LoadBundle reads a v2 bundle from r, up to DefaultMaxDocumentBytes.
 // expectedSHA256 is the trusted SHA-256 of its exact bytes (with an optional
 // "sha256:" prefix). Obtain it through authenticated release verification.
 // The reader also checks the files and content address in the manifest.
@@ -141,11 +141,7 @@ func LoadBundleWithLimit(r io.Reader, expectedSHA256 string, maxBytes int64) (*B
 	if !ok || len(document) != 2 {
 		return nil, errors.New("expected the Ebb bundle manifest and files")
 	}
-	allowed := []string{"schemaVersion", "version", "createdAt", "minimumEbbVersion", "contentDigest", "files"}
-	if manifestJSON["schemaVersion"] == "ebb.data-bundle.v2" {
-		allowed = append(allowed, "sequence", "ecosystem", "digests", "digestList")
-	}
-	if !onlyFields(manifestJSON, allowed...) {
+	if !onlyFields(manifestJSON, "schemaVersion", "sequence", "ecosystem", "version", "createdAt", "minimumEbbVersion", "contentDigest", "digests", "digestList", "files") {
 		return nil, errors.New("unexpected Ebb bundle manifest field")
 	}
 	entries, ok := manifestJSON["files"].([]any)
@@ -164,10 +160,10 @@ func LoadBundleWithLimit(r io.Reader, expectedSHA256 string, maxBytes int64) (*B
 		return nil, fmt.Errorf("decode Ebb bundle: %w", err)
 	}
 	manifest := bundle.Manifest
-	if manifest.SchemaVersion != "ebb.data-bundle.v1" && manifest.SchemaVersion != "ebb.data-bundle.v2" {
+	if manifest.SchemaVersion != "ebb.data-bundle.v2" {
 		return nil, fmt.Errorf("unsupported Ebb bundle format %q", manifest.SchemaVersion)
 	}
-	if manifest.SchemaVersion == "ebb.data-bundle.v2" && manifest.Sequence < 1 {
+	if manifest.Sequence < 1 {
 		return nil, errors.New("Ebb bundle v2 needs a positive sequence")
 	}
 	if !releaseVersion.MatchString(manifest.Version) {

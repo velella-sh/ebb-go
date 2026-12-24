@@ -72,7 +72,7 @@ jobs:
           go vet ./...
           GOBIN="$RUNNER_TEMP" go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
           "$RUNNER_TEMP/govulncheck" ./...
-      - name: Run the conformance suite from the signed Ebb v0.2.4 release asset
+      - name: Run the conformance suite from the signed Ebb v0.3.0 release asset
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/conformance.sh "$RUNNER_TEMP/conformance"
