@@ -54,6 +54,11 @@ type Rule struct {
 	Estimated            *bool             `json:"estimated,omitempty"`
 	CalendarSequence     *int32            `json:"calendarSequence,omitempty"`
 	UsageScope           string            `json:"usageScope,omitempty"`
+	// ReleaseDate is the UTC day the release line started. Empty means unknown.
+	ReleaseDate string `json:"releaseDate,omitempty"`
+	// LTS is true when the vendor designates the line long-term support.
+	// Nil means no designation, which is not a statement that the line lacks it.
+	LTS *bool `json:"lts,omitempty"`
 	// Package and Action are derived from the PURL, not part of the wire rule.
 	Package string `json:"-"`
 	Action  string `json:"-"`
@@ -197,6 +202,9 @@ func (c *Checker) Check(purl, version string) (Result, error) {
 		if matched {
 			rule.Sources = slices.Clone(rule.Sources)
 			rule.ReleaseLineDeadlines = maps.Clone(rule.ReleaseLineDeadlines)
+			if rule.LTS != nil {
+				rule.LTS = new(*rule.LTS)
+			}
 			if rule.Estimated != nil {
 				rule.Estimated = new(*rule.Estimated)
 			}
@@ -357,6 +365,12 @@ func validateRule(r Rule) error {
 	needsDate := r.Event == "scheduled-end-of-life" || r.Event == "end-of-active-support"
 	if (r.Deadline != "" || needsDate) && !calendarDay(r.Deadline) {
 		return fmt.Errorf("expected a UTC calendar day for the deadline")
+	}
+	if r.ReleaseDate != "" && (!calendarDay(r.ReleaseDate) || (r.Deadline != "" && r.ReleaseDate > r.Deadline)) {
+		return fmt.Errorf("release date must be a UTC calendar day no later than the deadline")
+	}
+	if r.LTS != nil && !*r.LTS {
+		return fmt.Errorf("lts must be true when present")
 	}
 	if !slices.Contains([]string{"", "confirmed", "likely", "tentative"}, r.Confidence) {
 		return fmt.Errorf("unsupported rule confidence %q", r.Confidence)

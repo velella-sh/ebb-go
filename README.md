@@ -16,7 +16,9 @@ For repeated calls, create one `NewChecker` and reuse it across components. The 
 
 ### Optional rule fields
 
-Matches expose `ReleaseLineDeadlines`, `EndOfLifeMonth`, `Estimated` and `CalendarSequence`. A nil pointer distinguishes an absent estimate or sequence from false or zero. `Package` (npm and pub) and `Action` (GitHub Actions) come from the decoded PURL. A line map takes precedence over the rule deadline. The reader checks major.minor before major and leaves the date unknown for unlisted lines. Rules with `usageScope` set to `source` cannot match a component check.
+Matches expose `ReleaseDate` and `LTS` when a rule records them. An empty date is unknown and a nil `LTS` means no vendor designation. Neither changes the result. The loader rejects `lts: false` and a release date that is invalid or later than the deadline. Tests use a copy of the release line cases from the 0.2.4 conformance asset.
+
+Matches also expose `ReleaseLineDeadlines`, `EndOfLifeMonth`, `Estimated` and `CalendarSequence`. A nil pointer distinguishes an absent estimate or sequence from false or zero. `Package` (npm and pub) and `Action` (GitHub Actions) come from the decoded PURL. A line map takes precedence over the rule deadline. The reader checks major.minor before major and leaves the date unknown for unlisted lines. Rules with `usageScope` set to `source` cannot match a component check.
 
 Core values take precedence over legacy extensions. Ebb plans to remove duplicate data in 0.2.7. For releases without the new vectors, tests use a copy of [the upstream extension cases](https://github.com/velella-sh/ebb/blob/2f9dbc18ba3cafd1c1dbbf5b31333ac5ea83b69f/conformance/vectors/extension-fields.json).
 
