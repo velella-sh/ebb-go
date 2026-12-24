@@ -28,7 +28,7 @@ schemes="$(jq -er '.schemes | join(",")' <<<"$capabilities")"
 profiles="$(jq -er '.profiles | join(",")' <<<"$capabilities")"
 
 status=0
-for vector in matching events predictions aliases extension-fields; do
+for vector in matching events predictions aliases extension-fields replacements dates vers-edges; do
   vectors="$work/asset/suite/conformance/vectors/$vector.json"
   if [[ "$vector" == extension-fields && ! -f "$vectors" ]]; then
     vectors="$here/testdata/extension-fields.json"

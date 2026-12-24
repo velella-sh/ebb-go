@@ -36,6 +36,15 @@ type Evidence struct {
 	Pointer    string `json:"pointer,omitempty"`
 }
 
+// Replacement is an immediate migration target recorded in a lifecycle rule.
+type Replacement struct {
+	PURL string `json:"purl"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	VERS string `json:"vers,omitempty"`
+	Note string `json:"note,omitempty"`
+}
+
 // Rule is the lifecycle claim and evidence relevant to a matched version.
 type Rule struct {
 	ID                   string            `json:"id"`
@@ -59,6 +68,8 @@ type Rule struct {
 	// LTS is true when the vendor designates the line long-term support.
 	// Nil means no designation, which is not a statement that the line lacks it.
 	LTS *bool `json:"lts,omitempty"`
+	// Replacements keeps the order recorded in the rule.
+	Replacements []Replacement `json:"replacements,omitempty"`
 	// Package and Action are derived from the PURL, not part of the wire rule.
 	Package string `json:"-"`
 	Action  string `json:"-"`
@@ -201,6 +212,7 @@ func (c *Checker) Check(purl, version string) (Result, error) {
 		}
 		if matched {
 			rule.Sources = slices.Clone(rule.Sources)
+			rule.Replacements = slices.Clone(rule.Replacements)
 			rule.ReleaseLineDeadlines = maps.Clone(rule.ReleaseLineDeadlines)
 			if rule.LTS != nil {
 				rule.LTS = new(*rule.LTS)
