@@ -4,7 +4,7 @@ The module path is `github.com/velella-sh/ebb-go` and the package name is `ebb`.
 
 - `PURLIdentity` parses a PURL and keeps its canonical type, namespace and name. Conformance tests use the repository's upstream vectors for generic, npm, Go, PyPI and GitHub PURLs.
 - `VersContains` compares `semver`, `npm`, `golang` and `pep440` (`pypi` in the upstream vectors). Check the error before interpreting the Boolean result. `ErrUnsupportedScheme` identifies a scheme this reader cannot evaluate.
-- `LoadRegistry` reads a v2 registry envelope from an `io.Reader`. `LoadBundle` reads a v1 or v2 bundle and checks its exact SHA-256, the SHA-256 and size of each file, and the manifest's content address. Both cap input at 512 MiB per document. Use `LoadRegistryWithLimit(r, maxBytes)` or `LoadBundleWithLimit(r, digest, maxBytes)` for a positive byte limit. Reuse one `NewChecker` per snapshot to index PURLs once. Rules remain JSON for caller-level validation and matching.
+- `LoadRegistry` reads a v2 registry envelope from an `io.Reader`. `LoadBundle` reads a v2 bundle (v1 was retired in Ebb 0.2.7) and checks its exact SHA-256, the SHA-256 and size of each file, and the manifest's content address. Both cap input at 512 MiB per document. Use `LoadRegistryWithLimit(r, maxBytes)` or `LoadBundleWithLimit(r, digest, maxBytes)` for a positive byte limit. Reuse one `NewChecker` per snapshot to index PURLs once. Rules remain JSON for caller-level validation and matching.
 
 ## Check a component
 
@@ -20,7 +20,7 @@ Matches expose `ReleaseDate` and `LTS` when a rule records them. An empty date i
 
 Matches also expose `ReleaseLineDeadlines`, `EndOfLifeMonth`, `Estimated` and `CalendarSequence`. A nil pointer distinguishes an absent estimate or sequence from false or zero. `Package` (npm and pub) and `Action` (GitHub Actions) come from the decoded PURL. A line map takes precedence over the rule deadline. The reader checks major.minor before major and leaves the date unknown for unlisted lines. Rules with `usageScope` set to `source` cannot match a component check.
 
-Core values take precedence over legacy extensions. Ebb plans to remove duplicate data in 0.2.7. For releases without the new vectors, tests use a copy of [the upstream extension cases](https://github.com/velella-sh/ebb/blob/2f9dbc18ba3cafd1c1dbbf5b31333ac5ea83b69f/conformance/vectors/extension-fields.json).
+Core values take precedence over legacy extensions. For releases without the new vectors, tests use a copy of [the upstream extension cases](https://github.com/velella-sh/ebb/blob/2f9dbc18ba3cafd1c1dbbf5b31333ac5ea83b69f/conformance/vectors/extension-fields.json).
 
 ## Verify a release before loading
 
@@ -38,7 +38,7 @@ go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
 govulncheck ./...
 ```
 
-The conformance adapter reads newline-delimited vectors from stdin and writes one JSON result per line to stdout. `scripts/conformance.sh` downloads the signed `ebb-conformance-0.2.4.tar.gz` release asset of [velella-sh/ebb](https://github.com/velella-sh/ebb), verifies it with `sha256sum --check` and `gh attestation verify`, and runs it against the adapter with the published `@velella/ebb@0.2.4` CLI. It needs the authenticated GitHub CLI (`gh`), Node.js and `jq`.
+The conformance adapter reads newline-delimited vectors from stdin and writes one JSON result per line to stdout. `scripts/conformance.sh` downloads the signed `ebb-conformance-0.3.0.tar.gz` release asset of [velella-sh/ebb](https://github.com/velella-sh/ebb), verifies it with `sha256sum --check` and `gh attestation verify`, and runs it against the adapter with the published `@velella/ebb@0.3.0` CLI. It needs the authenticated GitHub CLI (`gh`), Node.js and `jq`.
 
 ```bash
 scripts/conformance.sh
@@ -48,7 +48,7 @@ The adapter handles historical projections and reviewed aliases supplied in the 
 
 ## Conformance baseline
 
-The suite is the `ebb-conformance-0.2.4.tar.gz` asset of the `velella-sh/ebb` v0.2.4 release, attested for `refs/tags/v0.2.4`. The version is set in `scripts/conformance.sh` (`EBB_ASSET_VERSION`). Release notes name this asset version.
+The suite is the `ebb-conformance-0.3.0.tar.gz` asset of the `velella-sh/ebb` v0.3.0 release, attested for `refs/tags/v0.3.0`. The version is set in `scripts/conformance.sh` (`EBB_ASSET_VERSION`). Release notes name this asset version.
 
 ## Releases
 
