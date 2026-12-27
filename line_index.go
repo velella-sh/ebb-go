@@ -2,6 +2,7 @@ package ebb
 
 import (
 	"bytes"
+	"cmp"
 	"compress/zlib"
 	"encoding/binary"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"io"
 	"math"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -21,6 +23,8 @@ var ErrLineIndex = errors.New("invalid Ebb line index")
 const mib = 1 << 20
 
 var lineStateNames = [...]string{"active", "quiet", "superseded"}
+
+var indexLinePattern = regexp.MustCompile(`^v?([0-9]+)(?:\.([0-9]+))?`)
 
 // LineState is the state of one release line on the day it was observed. It is
 // an observation beside a verdict: a quiet or superseded line is not end of life.
@@ -194,17 +198,28 @@ func (index *LineIndex) Lookup(purl string) ([]LineState, error) {
 		}
 	}
 	states := []LineState{}
+	day := 0
 	for _, value := range record[1:] {
 		entry, ok := value.([]any)
-		if !ok || len(entry) < 4 {
+		if !ok || len(entry) < 3 {
 			return nil, badIndex("line entry")
 		}
-		line, okLine := entry[0].(string)
-		code, okCode := lineInteger(entry[1], 0, len(lineStateNames)-1)
-		day, okDay := lineInteger(entry[2], 0, 2_932_896)
-		version, okVersion := entry[3].(string)
-		if !okLine || !okCode || !okDay || !okVersion {
+		code, okCode := lineInteger(entry[0], 0, len(lineStateNames)-1)
+		delta, okDelta := lineInteger(entry[1], -2_932_896, 2_932_896)
+		version, okVersion := entry[2].(string)
+		if !okCode || !okDelta || !okVersion {
 			return nil, badIndex("line entry")
+		}
+		match := indexLinePattern.FindStringSubmatch(version)
+		if match == nil {
+			return nil, badIndex("release version")
+		}
+		line := match[1]
+		if line == "0" {
+			line = "0." + cmp.Or(match[2], "0")
+		}
+		if day += delta; day < 0 || day > 2_932_896 {
+			return nil, badIndex("line date")
 		}
 		page := strings.ReplaceAll(strings.ReplaceAll(*source.URL, "{name}", name), "{version}", version)
 		states = append(states, LineState{
