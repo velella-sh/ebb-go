@@ -3,12 +3,16 @@
 The module path is `github.com/velella-sh/ebb-go` and the package name is `ebb`. The sole dependency is the pinned upstream Package URL parser, `packageurl-go`.
 
 - `PURLIdentity` parses a PURL and keeps its canonical type, namespace and name. Conformance tests use the repository's upstream vectors for generic, npm, Go, PyPI and GitHub PURLs.
-- `VersContains` compares `semver`, `npm`, `golang` and `pep440` (`pypi` in the upstream vectors). Check the error before interpreting the Boolean result. `ErrUnsupportedScheme` identifies a scheme this reader cannot evaluate.
+- `VersContains` orders every VERS scheme that Ebb data uses. `semver`, `npm`, `golang`, `cargo` and `composer` share SemVer, `pep440` and `pypi` share PEP 440, and `intdot`, `lexicographic`, `maven`, `nuget` and `gem` have their own order. `apk`, `deb` and `rpm` ranges match only exact builds. Check the error before interpreting the Boolean result. `ErrUnsupportedScheme` identifies a scheme this reader cannot evaluate.
 - `LoadRegistry` reads a v2 registry envelope from an `io.Reader`. `LoadBundle` reads a v2 bundle (v1 was retired in Ebb 0.2.7) and checks its exact SHA-256, the SHA-256 and size of each file, and the manifest's content address. Both cap input at 512 MiB per document. Use `LoadRegistryWithLimit(r, maxBytes)` or `LoadBundleWithLimit(r, digest, maxBytes)` for a positive byte limit. Reuse one `NewChecker` per snapshot to index PURLs once. Rules remain JSON for caller-level validation and matching.
 
 ## Check a component
 
-Pass `WithRegistry` or `WithBundle` to `Check` to evaluate caller-supplied data. The snapshot produces `affected`, `not-affected` or `unknown`. Read the error before using the result. A matching rule retains the event, any announced date, and its sources. An empty deadline remains unknown. The checker keeps the event from the stored snapshot.
+Pass `WithRegistry` or `WithBundle` to `Check` to evaluate caller-supplied data. `Result.Verdict` holds the status word that the Ebb TypeScript package and the other readers use: `deprecated`, `unsupported`, `end-of-life`, `removed` or `scheduled` when a rule matches, `ok` for a known component outside every range, and `no-data` when Ebb has no rules for it or the version is older than every finished release line. `no-data` is not evidence of support. `WithAliases` adds reviewed pairs of equivalent PURLs.
+
+`Result.Status` and its `Affected`, `NotAffected` and `Unknown` constants are deprecated and will be removed in the release after next. The [status mapping](https://velella.sh/ebb/spec/status-words/) lists every value.
+
+Read the error before using the result. A matching rule retains the event, any announced date, and its sources. An empty deadline remains unknown. The checker keeps the event from the stored snapshot.
 
 Optional `WithPredictions` input follows the draft prediction profile. A result keeps the estimated date, bounds and confidence in its separate `Predictions` field. An estimate never changes the coverage result, and a dated end-of-life rule supersedes it. Current published registries supply no prediction field. [Draft prediction profile](https://velella.sh/ebb/spec/1.0/predictions/)
 
@@ -66,7 +70,5 @@ single-run timings for the seeded profile, not release certification.
 
 The weekly CI job verifies the latest data release, pins the published Ebb CLI
 to it, and compares coverage, event, deadline and ordered rule IDs for one query
-per rule. The reader also handles numeric dotted releases for intdot, Maven,
-NuGet, Composer, Gem and Cargo. Vendor qualifiers are limited to Maven Alpha/Beta/Final,
-numeric NuGet and Composer prereleases, and NuGet build metadata.
-APK, DEB and RPM support exact build lists only. Ordered distro ranges raise an unsupported scheme error.
+per rule. APK, DEB and RPM support exact build lists only. Ordered distro ranges
+raise an unsupported scheme error.

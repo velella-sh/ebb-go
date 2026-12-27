@@ -15,16 +15,45 @@ import (
 )
 
 // Status describes the coverage result for the requested version.
+//
+// Deprecated: use Result.Verdict, which uses the status words shared with the
+// Ebb TypeScript package and static API.
 type Status string
 
 const (
 	// Affected means one or more lifecycle rules matched.
+	//
+	// Deprecated: compare Result.Verdict with the event verdicts.
 	Affected Status = "affected"
 	// NotAffected means the supplied data knows the component but no rule matched.
+	//
+	// Deprecated: compare Result.Verdict with VerdictOK or VerdictNoData.
 	NotAffected Status = "not-affected"
 	// Unknown means the supplied data has no package-level rule for this component.
+	//
+	// Deprecated: compare Result.Verdict with VerdictNoData.
 	Unknown Status = "unknown"
 )
+
+// Verdict is the status word shared by every Ebb reader.
+type Verdict string
+
+const (
+	VerdictOK          Verdict = "ok"
+	VerdictDeprecated  Verdict = "deprecated"
+	VerdictUnsupported Verdict = "unsupported"
+	VerdictEndOfLife   Verdict = "end-of-life"
+	VerdictRemoved     Verdict = "removed"
+	VerdictScheduled   Verdict = "scheduled"
+	// VerdictNoData is not evidence of support.
+	VerdictNoData Verdict = "no-data"
+)
+
+var eventVerdicts = map[string]Verdict{
+	"end-of-life": VerdictEndOfLife, "removed": VerdictRemoved, "end-of-support": VerdictUnsupported,
+	"deprecated": VerdictDeprecated, "scheduled-end-of-life": VerdictScheduled,
+	"end-of-active-support": VerdictScheduled, "end-of-extended-support": VerdictScheduled,
+}
 
 // Evidence is an authoritative source attached to a registry rule.
 type Evidence struct {
@@ -106,9 +135,11 @@ func (r Rule) deadlineForVersion(version string) string {
 
 // Result preserves the matching events and separate optional planning estimates.
 type Result struct {
-	PURL            string       `json:"purl"`
-	Version         string       `json:"version"`
+	PURL    string `json:"purl"`
+	Version string `json:"version"`
+	// Deprecated: use Verdict.
 	Status          Status       `json:"status"`
+	Verdict         Verdict      `json:"verdict"`
 	Event           string       `json:"event,omitempty"`
 	Matches         []Rule       `json:"matches"`
 	Predictions     []Prediction `json:"predictions,omitempty"`
@@ -118,6 +149,7 @@ type Result struct {
 // Checker evaluates a supplied data snapshot. It can be reused across components.
 type Checker struct {
 	rules       map[string][]Rule
+	aliases     map[string]string
 	predictions map[string][]Prediction
 }
 
@@ -159,6 +191,25 @@ func WithBundle(bundle *Bundle) Option {
 	}
 }
 
+// WithAliases adds reviewed pairs of equivalent PURLs. A component with no
+// rule of its own is judged by the rules of the other PURL in its pair.
+func WithAliases(pairs map[string]string) Option {
+	return func(c *Checker) error {
+		for from, to := range pairs {
+			a, err := PURLIdentity(from)
+			if err != nil {
+				return fmt.Errorf("alias %q: %w", from, err)
+			}
+			b, err := PURLIdentity(to)
+			if err != nil {
+				return fmt.Errorf("alias %q: %w", to, err)
+			}
+			c.aliases[a], c.aliases[b] = b, a
+		}
+		return nil
+	}
+}
+
 // Check evaluates one component using the caller's data. It uses the explicitly
 // supplied version or, when empty, the PURL's version. Unknown is a coverage
 // result and does not establish that a component is supported.
@@ -172,7 +223,7 @@ func Check(purl, version string, opts ...Option) (Result, error) {
 
 // NewChecker indexes caller-supplied registries and optional predictions.
 func NewChecker(opts ...Option) (*Checker, error) {
-	c := &Checker{rules: make(map[string][]Rule), predictions: make(map[string][]Prediction)}
+	c := &Checker{rules: make(map[string][]Rule), aliases: make(map[string]string), predictions: make(map[string][]Prediction)}
 	for _, apply := range opts {
 		if apply == nil {
 			return nil, fmt.Errorf("nil Ebb check option")
@@ -199,14 +250,17 @@ func (c *Checker) Check(purl, version string) (Result, error) {
 		return Result{}, fmt.Errorf("%w: package version is missing", ErrInvalidVersion)
 	}
 
-	out := Result{PURL: identity, Version: version, Status: Unknown, Matches: []Rule{}}
+	out := Result{PURL: identity, Version: version, Status: Unknown, Verdict: VerdictNoData, Matches: []Rule{}}
 	rules := c.rules[identity]
+	if len(rules) == 0 {
+		rules = c.rules[c.aliases[identity]]
+	}
 	if len(rules) != 0 {
-		out.Status = NotAffected
+		out.Status, out.Verdict = NotAffected, VerdictOK
 	}
 	datedEnd := false
 	for _, rule := range rules {
-		matched, err := VersContains(rule.VERS, version)
+		matched, err := ruleMatches(rule.VERS, version)
 		if err != nil {
 			return Result{}, fmt.Errorf("rule %s: %w", rule.ID, err)
 		}
@@ -231,6 +285,15 @@ func (c *Checker) Check(purl, version string) (Result, error) {
 	if len(out.Matches) != 0 {
 		slices.SortStableFunc(out.Matches, compareRules)
 		out.Status, out.Event = Affected, out.Matches[0].Event
+		out.Verdict = verdict(out.Matches)
+	} else if len(rules) != 0 {
+		before, err := beforeOldestLine(rules, version)
+		if err != nil {
+			return Result{}, err
+		}
+		if before {
+			out.Verdict = VerdictNoData
+		}
 	}
 	if !datedEnd {
 		for _, prediction := range c.predictions[identity] {
@@ -249,6 +312,83 @@ func (c *Checker) Check(purl, version string) (Result, error) {
 var eventRank = map[string]int{
 	"end-of-life": 1, "removed": 2, "end-of-support": 3, "deprecated": 4,
 	"scheduled-end-of-life": 5, "end-of-active-support": 5, "end-of-extended-support": 5,
+}
+
+// ruleVersion drops a leading "v" and build metadata where the scheme ignores them.
+func ruleVersion(value, version string) string {
+	scheme, _, _ := strings.Cut(strings.TrimPrefix(value, "vers:"), "/")
+	switch scheme {
+	case "pypi", "deb", "rpm", "apk", "lexicographic":
+		return version
+	}
+	version = strings.TrimSpace(version)
+	if version != "" && (version[0] == 'v' || version[0] == 'V') {
+		version = version[1:]
+	}
+	if scheme != "maven" {
+		version, _, _ = strings.Cut(version, "+")
+	}
+	return version
+}
+
+func ruleMatches(value, version string) (bool, error) {
+	// "*" holds every version of a known scheme, comparable or not.
+	if scheme, ok := strings.CutSuffix(strings.TrimPrefix(value, "vers:"), "/*"); ok {
+		_, err := schemeParser(scheme)
+		return err == nil, err
+	}
+	return VersContains(value, ruleVersion(value, version))
+}
+
+var browserSymbolPURL = regexp.MustCompile(`^pkg:generic/browser-extension/(?:chrome|edge|firefox)/symbol/([^/]+)$`)
+
+// browserSymbolRule reports a rule whose PURL names the used API itself.
+func browserSymbolRule(raw json.RawMessage) bool {
+	var rule struct {
+		PURL  string
+		Usage []struct{ Kind, Module, Symbol string }
+	}
+	if json.Unmarshal(raw, &rule) != nil {
+		return false
+	}
+	name := browserSymbolPURL.FindStringSubmatch(rule.PURL)
+	return name != nil && len(rule.Usage) > 0 && !slices.ContainsFunc(rule.Usage, func(u struct{ Kind, Module, Symbol string }) bool {
+		return u.Kind != "symbol" || u.Module != "" || u.Symbol != name[1]
+	})
+}
+
+// verdict applies the extended-support adjustment to the most serious event.
+// Check takes no reference day, so an end of life stays "unsupported" while
+// an extended-support rule also matches.
+func verdict(matches []Rule) Verdict {
+	out := eventVerdicts[matches[0].Event]
+	if out == VerdictEndOfLife && slices.ContainsFunc(matches, func(r Rule) bool {
+		return r.Event == "end-of-extended-support" && r.Deadline != ""
+	}) {
+		return VerdictUnsupported
+	}
+	return out
+}
+
+// beforeOldestLine reports whether the version predates every finished release line.
+func beforeOldestLine(rules []Rule, version string) (bool, error) {
+	finished := false
+	for _, rule := range rules {
+		switch rule.Event {
+		case "end-of-life", "end-of-support", "removed", "end-of-extended-support":
+		default:
+			continue
+		}
+		before, err := beforeLowerBound(rule.VERS, ruleVersion(rule.VERS, version))
+		if err != nil {
+			return false, fmt.Errorf("rule %s: %w", rule.ID, err)
+		}
+		if !before {
+			return false, nil
+		}
+		finished = true
+	}
+	return finished, nil
 }
 
 func compareRules(a, b Rule) int {
@@ -294,6 +434,9 @@ func (c *Checker) addRegistry(registry *Registry) error {
 		}
 		if record.UsageScope == "" {
 			record.UsageScope = record.LegacyUsage.Scope
+		}
+		if !packageRule {
+			packageRule = browserSymbolRule(raw)
 		}
 		if !packageRule || record.UsageScope == "source" {
 			continue
