@@ -28,6 +28,15 @@ Matches also expose `ReleaseLineDeadlines`, `EndOfLifeMonth`, `Estimated` and `C
 
 Core values take precedence over legacy extensions. For releases without the new vectors, tests use a copy of [the upstream extension cases](https://github.com/velella-sh/ebb/blob/2f9dbc18ba3cafd1c1dbbf5b31333ac5ea83b69f/conformance/vectors/extension-fields.json).
 
+## Release line states
+
+`OpenLineIndex` reads the [line index](https://velella.sh/ebb/spec/line-index/) that an Ebb data release carries as `ebb-lines-<version>.idx`. Verify its Sigstore bundle first. `Lookup` takes a versionless package URL in canonical form and returns the state of each release line. A state never changes a verdict, and a quiet line is not end of life.
+
+```go
+index, err := ebb.OpenLineIndex(data)
+states, err := index.Lookup("pkg:npm/webpack")
+```
+
 ## Verify a release before loading
 
 Use the signed-release instructions to verify the downloaded bundle and release log with `cosign verify-blob`, the release workflow's GitHub identity and its OIDC issuer. Pass the verified log's `bundleSha256` for that version to `LoadBundle`. Scanners supply their own readers and choose where to obtain the bytes. [Ebb release verification](https://velella.sh/ebb/verify/)
