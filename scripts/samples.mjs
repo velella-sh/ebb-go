@@ -45,7 +45,8 @@ const samples = results.map(({ matches, version, coverage, status }, i) => {
     assert.ok(event, match.ruleId);
     assert.equal(match.event, names[event] ?? event, match.ruleId);
   }
-  assert.equal(status !== "ok", Boolean(first), rules[i].id);
+  // "no-data" also has no match, for example when a rule applies to source code only.
+  assert.equal(!["ok", "no-data"].includes(status), Boolean(first), rules[i].id);
   return {
     id: rules[i].id, query: queries[i],
     expected: {

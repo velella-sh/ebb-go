@@ -6,7 +6,91 @@ The module path is `github.com/velella-sh/ebb-go` and the package name is `ebb`.
 - `VersContains` orders every VERS scheme that Ebb data uses. `semver`, `npm`, `golang`, `cargo` and `composer` share SemVer, `pep440` and `pypi` share PEP 440, and `intdot`, `lexicographic`, `maven`, `nuget` and `gem` have their own order. `apk`, `deb` and `rpm` ranges match only exact builds. Check the error before interpreting the Boolean result. `ErrUnsupportedScheme` identifies a scheme this reader cannot evaluate.
 - `LoadRegistry` reads a v2 registry envelope from an `io.Reader`. `LoadBundle` reads a v2 bundle (v1 was retired in Ebb 0.2.7) and checks its exact SHA-256, the SHA-256 and size of each file, and the manifest's content address. Both cap input at 512 MiB per document. Use `LoadRegistryWithLimit(r, maxBytes)` or `LoadBundleWithLimit(r, digest, maxBytes)` for a positive byte limit. Reuse one `NewChecker` per snapshot to index PURLs once. Rules remain JSON for caller-level validation and matching.
 
+## Install
+
+Add a pinned version to a module. This starts a new one in an empty directory, with Go 1.26 or later.
+
+```sh
+go mod init quickstart
+go get github.com/velella-sh/ebb-go@v0.4.0
+```
+
 ## Check a component
+
+Download the newest signed data from its fixed address and verify it in an empty directory. This needs curl and [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/).
+
+```sh
+base=https://github.com/velella-sh/ebb/releases/download/data-latest
+for file in ebb-data-latest.json ebb-data-latest.json.sigstore.json ebb-data-latest.json.sha256; do
+  curl -fsSLO "$base/$file"
+done
+sha256sum --check ebb-data-latest.json.sha256
+cosign verify-blob --bundle ebb-data-latest.json.sigstore.json \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/velella-sh/ebb/\.github/workflows/data-release\.yml@refs/(?:tags/data-v\d{4}\.\d{2}\.\d{2}(?:\.\d+)?|heads/main)$' \
+  ebb-data-latest.json
+```
+
+Save this as `main.go`.
+
+```go
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"strings"
+
+	ebb "github.com/velella-sh/ebb-go"
+)
+
+func main() {
+	sum, err := os.ReadFile("ebb-data-latest.json.sha256")
+	if err != nil {
+		log.Fatal(err)
+	}
+	f, err := os.Open("ebb-data-latest.json")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer f.Close()
+	bundle, err := ebb.LoadBundle(f, strings.Fields(string(sum))[0])
+	if err != nil {
+		log.Fatal(err)
+	}
+	checker, err := ebb.NewChecker(ebb.WithBundle(bundle))
+	if err != nil {
+		log.Fatal(err)
+	}
+	result, err := checker.Check("pkg:npm/next", "12.3.4")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(result.Verdict, result.Event)
+	for _, rule := range result.Matches {
+		fmt.Println(rule.ID, rule.Deadline, rule.Sources[0].URL)
+	}
+}
+```
+
+Run it.
+
+```sh
+go mod tidy
+go run .
+```
+
+It prints the same answer as `ebb check`.
+
+```text
+unsupported end-of-support
+npm.package.next.12.support-end 2023-10-26 https://nextjs.org/support-policy
+```
+
+`result.Verdict` is the status word that the Ebb TypeScript package and the other readers use: `deprecated`, `unsupported`, `end-of-life`, `removed` or `scheduled` when a rule matches, `ok` for a known component outside every range, and `no-data` when Ebb has no rules for the component or the version is older than every finished release line. `no-data` is not evidence of support. Read the error before using the result: `ErrUnsupportedScheme` means the module cannot make the comparison.
+
+## Options
 
 Pass `WithRegistry` or `WithBundle` to `Check` to evaluate caller-supplied data. `Result.Verdict` holds the status word that the Ebb TypeScript package and the other readers use: `deprecated`, `unsupported`, `end-of-life`, `removed` or `scheduled` when a rule matches, `ok` for a known component outside every range, and `no-data` when Ebb has no rules for it or the version is older than every finished release line. `no-data` is not evidence of support. `WithAliases` adds reviewed pairs of equivalent PURLs.
 
@@ -14,7 +98,7 @@ Pass `WithRegistry` or `WithBundle` to `Check` to evaluate caller-supplied data.
 
 Read the error before using the result. A matching rule retains the event, any announced date, and its sources. An empty deadline remains unknown. The checker keeps the event from the stored snapshot.
 
-Optional `WithPredictions` input follows the draft prediction profile. A result keeps the estimated date, bounds and confidence in its separate `Predictions` field. An estimate never changes the coverage result, and a dated end-of-life rule supersedes it. Current published registries supply no prediction field. [Draft prediction profile](https://velella.sh/ebb/spec/1.0/predictions/)
+Optional `WithPredictions` input follows the draft prediction profile. A result keeps the estimated date, bounds and confidence in its separate `Predictions` field. An estimate never changes the coverage result, and a dated end-of-life rule supersedes it. Current published registries supply no prediction field. [Draft prediction profile](https://velella.sh/ebb/spec/predictions/)
 
 For repeated calls, create one `NewChecker` and reuse it across components. The [CycloneDX example](examples/sbom/README.md) shows this with a checked-in SBOM.
 
