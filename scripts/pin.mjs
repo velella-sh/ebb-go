@@ -1,6 +1,6 @@
 // Pin the signed release even when the CLI bundles newer rules.
 import "@velella/ebb";
-import { configureActiveData, getActiveDataSync } from "@velella/ebb/data-source";
+import { configureActiveData, getActiveDataSync } from "@velella/ebb/data";
 import { setDataLoader } from "@velella/ebb/data/load";
 import { readFileSync } from "node:fs";
 
