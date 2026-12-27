@@ -24,6 +24,6 @@ func ExampleCheck() {
 		fmt.Println(err)
 		return
 	}
-	fmt.Println(result.Status, result.Event, result.Matches[0].Deadline)
-	// Output: affected end-of-support 2026-08-19
+	fmt.Println(result.Verdict, result.Event, result.Matches[0].Deadline)
+	// Output: unsupported end-of-support 2026-08-19
 }

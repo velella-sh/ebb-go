@@ -107,7 +107,7 @@ func TestVERSInputErrors(t *testing.T) {
 		rangeText, version string
 		err                error
 	}{
-		{"vers:maven/*", "1.0.Unknown", ErrUnsupportedScheme},
+		{"vers:maven/*", "1.0 beta", ErrInvalidVersion},
 		{"vers:npm/*", "not-a-version", ErrInvalidVersion},
 		{"vers:pep440/>=1.0", "not-a-version", ErrInvalidVersion},
 		{"vers:npm/>1.0.0|>=2.0.0", "1.5.0", ErrInvalidRange},

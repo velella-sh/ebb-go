@@ -39,9 +39,10 @@ func (c constraint) bound() int {
 	}
 }
 
-// VersContains evaluates an Ebb VERS range using SemVer (semver, npm and
-// golang) or PEP 440 (pep440 and its upstream name pypi).
-// Dotted releases are also supported for intdot, maven, nuget, composer, gem and cargo.
+// VersContains evaluates an Ebb VERS range. SemVer covers semver, npm, golang,
+// cargo and composer; PEP 440 covers pep440 and pypi; intdot, lexicographic,
+// maven, nuget and gem use their own ordering. apk, deb and rpm ranges must
+// list exact builds.
 // A false result with a nil error means a comparable version outside the range.
 func VersContains(value, version string) (bool, error) {
 	scheme, body, ok := strings.Cut(strings.TrimSpace(value), "/")
@@ -73,14 +74,11 @@ func VersContains(value, version string) (bool, error) {
 			found = found || version == build
 		}
 		return found, nil
-	case "semver", "npm", "golang":
-		parse = parseSemver
-	case "intdot", "maven", "nuget", "composer", "gem", "cargo":
-		parse = dottedParser(scheme)
-	case "pep440", "pypi":
-		parse = parsePEP440
 	default:
-		return false, fmt.Errorf("%w: %s", ErrUnsupportedScheme, scheme)
+		var err error
+		if parse, err = schemeParser(scheme); err != nil {
+			return false, err
+		}
 	}
 	needle, err := parse(strings.TrimSpace(version))
 	if err != nil {
@@ -95,6 +93,69 @@ func VersContains(value, version string) (bool, error) {
 		return false, err
 	}
 	return containsVersion(constraints, needle), nil
+}
+
+func schemeParser(scheme string) (func(string) (orderedVersion, error), error) {
+	switch scheme {
+	case "semver", "npm", "golang", "cargo", "composer":
+		return parseSemver, nil
+	case "pep440", "pypi":
+		return parsePEP440, nil
+	case "intdot":
+		return parseIntdot, nil
+	case "lexicographic":
+		return parseLexicographic, nil
+	case "maven":
+		return parseMaven, nil
+	case "nuget":
+		return parseNuGet, nil
+	case "gem":
+		return parseGem, nil
+	case "deb":
+		return parseDeb, nil
+	case "rpm":
+		return parseRPM, nil
+	case "apk":
+		return parseAPK, nil
+	default:
+		return nil, fmt.Errorf("%w: %s", ErrUnsupportedScheme, scheme)
+	}
+}
+
+// beforeLowerBound reports whether version sorts before the finite lower bound
+// of a range. It is false without one.
+// The range must already have passed VersContains.
+func beforeLowerBound(value, version string) (bool, error) {
+	scheme, body, _ := strings.Cut(strings.TrimSpace(value), "/")
+	scheme = strings.ToLower(scheme[5:])
+	body = strings.TrimSpace(body)
+	if body == "*" {
+		return false, nil
+	}
+	parse, err := schemeParser(scheme)
+	if err != nil {
+		return false, err
+	}
+	constraints, err := parseConstraints(body, parse)
+	if err != nil {
+		return false, err
+	}
+	needle, err := parse(strings.TrimSpace(version))
+	if err != nil {
+		return false, err
+	}
+	for _, c := range constraints {
+		switch c.op {
+		case "!=":
+			continue
+		case ">":
+			return needle.compare(c.version) <= 0, nil
+		case ">=", "=":
+			return needle.compare(c.version) < 0, nil
+		}
+		return false, nil
+	}
+	return false, nil
 }
 
 func parseConstraints(body string, parse func(string) (orderedVersion, error)) ([]constraint, error) {
