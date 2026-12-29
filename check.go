@@ -138,12 +138,17 @@ type Result struct {
 	PURL    string `json:"purl"`
 	Version string `json:"version"`
 	// Deprecated: use Verdict.
-	Status          Status       `json:"status"`
-	Verdict         Verdict      `json:"verdict"`
-	Event           string       `json:"event,omitempty"`
-	Matches         []Rule       `json:"matches"`
-	Predictions     []Prediction `json:"predictions,omitempty"`
-	PredictionNotes []string     `json:"predictionNotes,omitempty"`
+	Status  Status  `json:"status"`
+	Verdict Verdict `json:"verdict"`
+	Event   string  `json:"event,omitempty"`
+	// Reason says why Verdict is no-data for a component Ebb records:
+	// "before-oldest-line" or "support-not-stated".
+	Reason string `json:"reason,omitempty"`
+	// SupportStatement is set when the vendor's support statement was read.
+	SupportStatement *SupportStatement `json:"supportStatement,omitempty"`
+	Matches          []Rule            `json:"matches"`
+	Predictions      []Prediction      `json:"predictions,omitempty"`
+	PredictionNotes  []string          `json:"predictionNotes,omitempty"`
 }
 
 // Checker evaluates a supplied data snapshot. It can be reused across components.
@@ -252,8 +257,12 @@ func (c *Checker) Check(purl, version string) (Result, error) {
 
 	out := Result{PURL: identity, Version: version, Status: Unknown, Verdict: VerdictNoData, Matches: []Rule{}}
 	rules := c.rules[identity]
+	statement, stated := supportStatements[identity]
 	if len(rules) == 0 {
 		rules = c.rules[c.aliases[identity]]
+		if !stated {
+			statement, stated = supportStatements[c.aliases[identity]]
+		}
 	}
 	if len(rules) != 0 {
 		out.Status, out.Verdict = NotAffected, VerdictOK
@@ -292,7 +301,19 @@ func (c *Checker) Check(purl, version string) (Result, error) {
 			return Result{}, err
 		}
 		if before {
-			out.Verdict = VerdictNoData
+			out.Verdict, out.Reason = VerdictNoData, "before-oldest-line"
+		}
+	}
+	if stated && len(out.Matches) == 0 && out.Reason == "" {
+		out.SupportStatement = &SupportStatement{URL: statement.url, AccessedAt: statementsRead}
+		listed := false
+		if statement.listed != "" {
+			if listed, err = VersContains(statement.listed, ruleVersion(statement.listed, version)); err != nil {
+				return Result{}, fmt.Errorf("support statement: %w", err)
+			}
+		}
+		if !listed {
+			out.Verdict, out.Reason = VerdictNoData, "support-not-stated"
 		}
 	}
 	if !datedEnd {

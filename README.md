@@ -92,7 +92,7 @@ npm.package.next.12.support-end 2023-10-26 https://nextjs.org/support-policy
 
 ## Options
 
-Pass `WithRegistry` or `WithBundle` to `Check` to evaluate caller-supplied data. `Result.Verdict` holds the status word that the Ebb TypeScript package and the other readers use: `deprecated`, `unsupported`, `end-of-life`, `removed` or `scheduled` when a rule matches, `ok` for a known component outside every range, and `no-data` when Ebb has no rules for it or the version is older than every finished release line. `no-data` is not evidence of support. `WithAliases` adds reviewed pairs of equivalent PURLs.
+Pass `WithRegistry` or `WithBundle` to `Check` to evaluate caller-supplied data. `Result.Verdict` holds the status word that the Ebb TypeScript package and the other readers use: `deprecated`, `unsupported`, `end-of-life`, `removed` or `scheduled` when a rule matches, `ok` for a known component outside every range, and `no-data` when Ebb has no rules for it or the version is older than every finished release line. For GHC, R, Zig, Julia, Unity, Unreal Engine, WordPress and Magento Open Source the vendor's support statement is recorded too: a version that no rule matches and the statement does not list is `no-data`, with `Result.Reason` set to `support-not-stated`. `Result.SupportStatement` carries the statement's URL and the day it was read. `no-data` is not evidence of support. `WithAliases` adds reviewed pairs of equivalent PURLs.
 
 `Result.Status` and its `Affected`, `NotAffected` and `Unknown` constants are deprecated and will be removed in the release after next. The [status mapping](https://velella.sh/ebb/spec/status-words/) lists every value.
 
